@@ -865,6 +865,218 @@ async function fetchZzSeries(def: ZzSeries): Promise<RealLeague> {
   return { nation: def.nation, tier: def.tier, name: def.name, season: '2026/27', source: 'zerozero.pt', url: base + def.competition, clubs };
 }
 
+// ---- Wikipedia: the top flights no federation portal or zerozero follows ---------------
+
+interface WikiLeague {
+  nation: string;
+  name: string;
+  /** The league's article. */
+  article: string;
+  /** Which of its wikitables lists this season's clubs (0-based); several for a league in groups. */
+  tables: number[];
+  /** Only the rows from the one with this text up to the next such heading (a league in divisions). */
+  section?: RegExp;
+  /** Only the clubs whose location says this (a league shared by countries). */
+  located?: RegExp;
+  /** The Wikipedia it is on (en by default). */
+  lang?: string;
+  /** A table of standings ("Pos" and the team): the clubs in table order. Used in place of `tables` when given. */
+  standings?: number;
+  /** A table with each club's badge on its row. */
+  badges?: number;
+  /** A table of players by club, one column per position. */
+  players?: number;
+  /** A table of more players by club (the foreigners), their positions unknown. */
+  morePlayers?: number;
+}
+
+const WIKI_LEAGUES: Record<'men' | 'women', WikiLeague[]> = {
+  men: [
+    { nation: 'RUS', name: 'Super League', article: 'Russian_Volleyball_Super_League', tables: [0] },
+    { nation: 'JPN', name: 'SV.League', article: 'SV.League', tables: [0] },
+    { nation: 'KOR', name: 'V-League', article: 'V-League_(South_Korea)', tables: [0] },
+    { nation: 'CHN', name: 'Super League', article: 'Chinese_Volleyball_Super_League', tables: [0], section: /Division A/ },
+    { nation: 'ARG', name: 'Liga de Voleibol Argentina', article: 'Liga_de_Voleibol_Argentina', tables: [0] },
+    { nation: 'PUR', name: 'Liga de Voleibol Superior', article: 'Liga_de_Voleibol_Superior_Masculino', tables: [0] },
+    { nation: 'AUS', name: 'Australian Volleyball League', article: 'Australian_Volleyball_League', tables: [0] },
+    { nation: 'MNE', name: 'Prva liga', article: 'Montenegrin_Volleyball_League', tables: [5] },
+    { nation: 'ALG', name: 'Nationale 1', article: "Algerian_Men's_Volleyball_League", tables: [2, 3] },
+    { nation: 'LAT', name: 'Baltic League', article: 'Baltic_Men_Volleyball_League', tables: [0], located: /Jelgava|Daugavpils|Jēkabpils|Jūrmala|Rīga|Riga|Ozolnieki|Latvia/ },
+    // Brazil's 2025-26 season (the latest the Portuguese Wikipedia has): its table and its badges.
+    { nation: 'BRA', name: 'Superliga', lang: 'pt', article: 'Superliga_Brasileira_de_Voleibol_Masculino_de_2025–26_-_Série_A', tables: [0], standings: 1, badges: 0 },
+    { nation: 'VEN', name: 'Liga Venezolana de Voleibol', lang: 'es', article: 'Liga_Venezolana_de_Voleibol', tables: [0] },
+  ],
+  women: [
+    { nation: 'RUS', name: 'Super League', article: "Russian_Women's_Volleyball_Super_League", tables: [1] },
+    { nation: 'JPN', name: 'SV.League', article: 'SV.League', tables: [1] },
+    { nation: 'KOR', name: 'V-League', article: 'V-League_(South_Korea)', tables: [1] },
+    { nation: 'CHN', name: 'Super League', article: 'Chinese_Volleyball_Super_League', tables: [3], section: /Division A/ },
+    { nation: 'USA', name: 'Pro Volleyball Federation', article: 'Pro_Volleyball_Federation', tables: [0] },
+    { nation: 'PUR', name: 'Liga de Voleibol Superior', article: 'Liga_de_Voleibol_Superior_Femenino', tables: [0] },
+    { nation: 'ITA', name: 'Serie A1', article: "Italian_Women's_Volleyball_League", tables: [0] },
+    { nation: 'POL', name: 'Tauron Liga', article: "Polish_Women's_Volleyball_League", tables: [0] },
+    { nation: 'BRA', name: 'Superliga', article: 'Brazilian_Volleyball_Super_League_(women)', tables: [0] },
+    // Peru's 2026-27 season: its clubs and their players, Peruvian by position and the foreigners.
+    { nation: 'PER', name: 'Liga Peruana de Vóley', lang: 'es', article: 'Liga_Peruana_de_Vóley_Femenino_2026-27', tables: [0], players: 3, morePlayers: 2 },
+    // Argentina's 2026 season: its table.
+    { nation: 'ARG', name: 'Liga Femenina', lang: 'es', article: 'Liga_Femenina_de_voleibol_argentino_de_2026', tables: [], standings: 0 },
+  ],
+};
+
+/** A wikitable's rows, each a list of cells' HTML. */
+function wikiRows(table: string): string[][] {
+  return [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<t([dh])[^>]*>([\s\S]*?)<\/t\1>/g)].map((c) => c[2]));
+}
+
+// (Attributes first: the page's data-mw ones carry JSON with ">" in it.)
+const cellText = (h: string): string => decode(h.replace(/\s[\w:-]+='[^']*'/g, '').replace(/\s[\w:-]+="[^"]*"/g, '')
+  .replace(/<sup[\s\S]*?<\/sup>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+/**
+ * A league from its Wikipedia article: the clubs in this season's table of
+ * teams (named as their own articles name them, where the cell gives only a
+ * short form), and each club's badge, the image its article opens with. No
+ * players and no table order: their squads are generated, at a middle place.
+ */
+async function fetchWikiLeague(def: WikiLeague): Promise<RealLeague> {
+  const lang = def.lang ?? 'en';
+  const base = `https://${lang}.wikipedia.org`;
+  const page = await getPage(`${base}/wiki/${encodeURIComponent(def.article)}`);
+  const tables = [...page.matchAll(/<table class="wikitable[\s\S]*?<\/table>/g)].map((m) => m[0]);
+  const clubs: RealClub[] = [];
+  // In table order where the page has the standings.
+  if (def.standings !== undefined && tables[def.standings] !== undefined) {
+    for (const row of wikiRows(tables[def.standings])) {
+      const cells = row.map(cellText);
+      const pos = /^(\d{1,2})\s*[.º°]*$/.exec(cells[0] ?? '');
+      if (pos === null) continue;
+      const name = cells.slice(1).find((c) => /\p{L}{3}/u.test(c));
+      if (name === undefined || clubs.some((c) => nameKey(c.name) === nameKey(name))) continue;
+      clubs.push({ name, shortName: shortNameOf(name), city: null, arena: null, standing: Number(pos[1]), logo: null, coaches: [], players: [] });
+    }
+  }
+  for (const k of def.standings !== undefined && clubs.length > 0 ? [] : def.tables) {
+    const t = tables[k];
+    if (t === undefined) continue;
+    // (The first row can be an empty one: the header is the first with headings in it.)
+    // (A title row over the whole table, one cell wide, is no header either.)
+    const rows = wikiRows(t).filter((r) => r.length >= 2);
+    const head = (rows[0] ?? []).map(cellText);
+    const col = Math.max(0, head.findIndex((x) => /^(team|club|clubs|teams|equipe|equipo|clubes|equipos)/i.test(x)));
+    const where = head.findIndex((x) => /location|city|home/i.test(x));
+    let inSection = def.section === undefined;
+    for (const row of rows.slice(1)) {
+      const text = row.map(cellText).join(' ');
+      if (def.section !== undefined) {
+        if (def.section.test(text) && row.length <= 2) { inSection = true; continue; }
+        if (/^Division [B-Z]$/.test(text.trim())) { if (inSection && clubs.length > 0) break; inSection = false; continue; }
+        if (def.section.test(text)) inSection = true;
+      }
+      if (!inSection) continue;
+      // A heading row spanning the table, or the header repeated.
+      let cell = row.length > col ? row[col] : undefined;
+      if (cell === undefined || row.length < 2) continue;
+      // A "Team" heading over two columns, a short code then the name: the name.
+      if (/^[A-Z]{2,4}$/.test(cellText(cell)) && row[col + 1] !== undefined && cellText(row[col + 1]).length > 4) cell = row[col + 1];
+      // A row a cell short (a merged one above it) shifts the columns: the first cell with a name in it.
+      if (/^\d/.test(cellText(cell))) cell = row.find((c) => /^\p{L}/u.test(cellText(c)) && cellText(c).length >= 3) ?? cell;
+      let name = cellText(cell);
+      if (/^(team|club|equipo|equipe|clubes|n\.?º)$/i.test(name) || name.length < 2) continue;
+      if (def.located !== undefined && !def.located.test(where >= 0 ? cellText(row[where] ?? '') : text)) continue;
+      const link = new RegExp(`<a [^>]*href="(?:https://${lang}\\.wikipedia\\.org)?/wiki/([^"#?]+)"[^>]*title="([^"]+)"`).exec(cell);
+      // "ADJ": the short form; the link's title is the club.
+      if (link !== null && (name.length <= 4 || name === name.toUpperCase())) name = decode(link[2]).replace(/\s*\(.*\)$/, '');
+      if (clubs.some((c) => nameKey(c.name) === nameKey(name))) continue;
+      let logo: string | null = null;
+      if (link !== null && !/redlink=1/.test(cell)) {
+        try {
+          const club = await getPage(`${base}/wiki/${link[1]}`);
+          // The infobox's first picture (its tag's attributes carry JSON, so it is looked for after it).
+          const at = club.indexOf('class="infobox');
+          const box = at >= 0 ? club.slice(at, at + 40000) : '';
+          // (Its thumbnail, served the same from upload.wikimedia.org.)
+          const img = /<img[^>]*?src="((?:https:)?\/\/(?:upload|thumb)\.wikimedia\.org\/[^"]+)"/.exec(box);
+          const src = img !== null ? decode(img[1]).replace(/^\/\//, 'https://').replace('://thumb.wikimedia.org/', '://upload.wikimedia.org/').replace(/\?.*$/, '') : null;
+          if (src !== null) logo = await getImage(src, `${def.nation}-${WOMEN ? 'w-' : ''}wiki-${name}`);
+        } catch { /* no article after all */ }
+      }
+      clubs.push({ name, shortName: shortNameOf(name), city: where >= 0 ? cellText(row[where] ?? '') || null : null, arena: null, standing: null, logo, coaches: [], players: [] });
+    }
+  }
+  // Badges from a table that shows them, by the club named on the row.
+  if (def.badges !== undefined && tables[def.badges] !== undefined) {
+    for (const row of wikiRows(tables[def.badges])) {
+      const img = row.map((c) => /<img[^>]*?src="((?:https:)?\/\/(?:upload|thumb)\.wikimedia\.org\/[^"]+)"/.exec(c)).find((m) => m !== null);
+      if (img == null) continue;
+      const text = row.map(cellText).join(' ');
+      const words = (n: string): string[] => nameKey(n).split(' ').filter((w) => w.length >= 4);
+      const club = clubs.find((c) => c.logo == null && words(c.name).some((w) => nameKey(text).includes(w)));
+      if (club === undefined) continue;
+      const src = decode(img[1]).replace(/^\/\//, 'https://').replace('://thumb.wikimedia.org/', '://upload.wikimedia.org/').replace(/\?.*$/, '');
+      club.logo = await getImage(src, `${def.nation}-${WOMEN ? 'w-' : ''}wiki-${club.name}`);
+    }
+  }
+  // Players: each club's row, a column of names to each position.
+  const POSITION_HEAD: [RegExp, RealPosition][] = [
+    [/armador|levantador|setter|colocador/i, 'S'], [/opuest|oposto|opposite/i, 'OP'], [/punta|ponteir|outside|receptor/i, 'OH'],
+    [/central|middle/i, 'MB'], [/l[ií]ber/i, 'L'],
+  ];
+  const addPlayers = (k: number | undefined, known: boolean): void => {
+    if (k === undefined || tables[k] === undefined) return;
+    const rows = wikiRows(tables[k]).filter((r) => r.length > 2);
+    const head = (rows[0] ?? []).map(cellText);
+    const clubCol = head.findIndex((x) => /club|equipo|equipe|team/i.test(x));
+    for (const row of rows.slice(1)) {
+      let clubName = cellText(row[clubCol] ?? '');
+      if (/^\d/.test(clubName)) clubName = row.map(cellText).find((c) => /^\p{L}/u.test(c) && c.length >= 3) ?? clubName;
+      const club = clubs.find((c) => nameKey(c.name) === nameKey(clubName) || nameKey(c.name).includes(nameKey(clubName)) || nameKey(clubName).includes(nameKey(c.name)));
+      if (club === undefined) continue;
+      row.forEach((cell, i) => {
+        if (i === clubCol) return;
+        const position = known ? POSITION_HEAD.find(([re]) => re.test(head[i] ?? ''))?.[1] ?? null : null;
+        if (known && position === null) return;
+        // The names in the cell: one to a line, or one to a link.
+        // (The attributes off first: their JSON has commas in it.)
+        const bare = cell.replace(/\s[\w:-]+='[^']*'/g, '').replace(/\s[\w:-]+="[^"]*"/g, '');
+        const names = bare.split(/<br\s*\/?>|\n|,/).map(cellText).filter((n) => /\p{L}{2,}\s+\p{L}{2,}/u.test(n) && n.length < 40);
+        for (const full of names) {
+          if (club.players.some((p) => nameKey(`${p.first} ${p.last}`) === nameKey(full))) continue;
+          const words = full.split(/\s+/);
+          const p = emptyPlayer();
+          p.first = words.slice(0, -1).join(' ');
+          p.last = words[words.length - 1];
+          p.position = position;
+          club.players.push(p);
+        }
+      });
+    }
+  };
+  addPlayers(def.players, true);
+  addPlayers(def.morePlayers, false);
+  log(`  ${def.nation} ${def.name}: ${clubs.length} clubs from Wikipedia (${lang}), ${clubs.filter((c) => c.logo).length} logos, ${clubs.reduce((s, c) => s + c.players.length, 0)} players`);
+  return { nation: def.nation, tier: 1, name: def.name, season: '2026/27', source: 'Wikipedia', url: `${base}/wiki/${def.article}`, clubs };
+}
+
+/** France's women's top flight, from the league's own site: its clubs (it shows no table to read). */
+async function fetchLnvWomen(): Promise<RealLeague> {
+  const base = 'https://www.lnv.fr';
+  const page = await getPage(`${base}/competitions/saforelle-volstar`);
+  const clubs: RealClub[] = [];
+  for (const m of page.matchAll(/href="\/?(d1f\/equipes\/[a-z0-9-]+-\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const name = cellText(m[2]) || m[1].split('/').pop()!.replace(/-\d+$/, '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+    if (name.length < 2 || clubs.some((c) => nameKey(c.name) === nameKey(name))) continue;
+    let logo: string | null = null;
+    try {
+      const team = await getPage(`${base}/${m[1]}`);
+      const og = /property="og:image" content="([^"]+)"/.exec(team);
+      if (og !== null && !/logo-lnv|default/i.test(og[1])) logo = await getImage(decode(og[1]), `FRA-w-${name}`);
+    } catch { /* no page */ }
+    clubs.push({ name, shortName: shortNameOf(name), city: null, arena: null, standing: null, logo, coaches: [], players: [] });
+  }
+  log(`  FRA Saforelle Volstar: ${clubs.length} clubs from lnv.fr, ${clubs.filter((c) => c.logo).length} logos`);
+  return { nation: 'FRA', tier: 1, name: 'Saforelle Volstar', season: '2026/27', source: 'LNV', url: `${base}/competitions/saforelle-volstar`, clubs };
+}
+
 // ---- zerozero.pt leagues: the countries whose federation has no portal -----------
 
 /** A league zerozero follows this season: its edition, the country and the division. */
@@ -1498,6 +1710,22 @@ async function main(): Promise<void> {
   if (want('POL') && !WOMEN) jobs.push(async () => [await fetchPlusLiga()]);
   // The women's Serie A site turns Anthropic's crawler away in its robots.txt: left alone.
   if (want('ITA') && !WOMEN) jobs.push(async () => [await fetchSuperLega(1), await fetchSuperLega(2)]);
+  // Top flights only Wikipedia has: their clubs and badges (one site, one job).
+  const wiki = WIKI_LEAGUES[WOMEN ? 'women' : 'men'].filter((d) => want(d.nation));
+  if (wiki.length > 0) {
+    jobs.push(async () => {
+      const out: RealLeague[] = [];
+      for (const def of wiki) {
+        try { out.push(await fetchWikiLeague(def)); } catch (err) { log(`FAILED ${def.nation} ${def.name}: ${(err as Error).message}`); }
+      }
+      return out;
+    });
+  }
+  if (WOMEN && want('FRA')) {
+    jobs.push(async () => {
+      try { return [await fetchLnvWomen()]; } catch (err) { log(`FAILED FRA women: ${(err as Error).message}`); return []; }
+    });
+  }
   // Greece's men: the league's own site, clubs and table only.
   if (want('GRE') && !WOMEN) {
     jobs.push(async () => {
