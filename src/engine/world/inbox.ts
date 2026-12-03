@@ -95,6 +95,9 @@ export function messageNeedsAction(world: World, m: GameMessage): boolean {
   }
   if (m.transferRequestOf !== undefined && world.transferRequests?.[m.transferRequestOf]?.status === 'open') return true;
   if (m.moveTalkOf !== undefined && world.moveGrievances?.[m.moveTalkOf] !== undefined) return true;
+  // A club-life event, until it is answered or lapses.
+  if (m.clubEventId !== undefined &&
+    (world.clubEvents?.list ?? []).some((e) => e.id === m.clubEventId && e.choice === undefined && e.expires >= world.day)) return true;
   if (m.mindGameOf !== undefined) {
     const g = world.mindGames?.find((x) => x.fixtureId === m.mindGameOf);
     if (g !== undefined && g.reply === undefined && world.fixtures[g.fixtureId]?.played !== true) return true;

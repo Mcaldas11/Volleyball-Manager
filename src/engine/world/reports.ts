@@ -16,6 +16,7 @@
  */
 
 import { fixturesAhead, loadOf, tripTo } from './fatigue.ts';
+import { injuryRisk } from './congestion.ts';
 import { fixtureRivalry, rivalryName } from './rivals.ts';
 import { compareTableRows, type Club } from '../model/club.ts';
 import { PlayerFlag } from '../model/players.ts';
@@ -234,6 +235,7 @@ export function assistantReport(world: World): void {
     const why: string[] = [];
     if (store.injuryDaysLeft[p] > 0) why.push(`injured, ${Math.ceil(store.injuryDaysLeft[p] / 7)} wk`);
     else if (store.condition[p] < 72) why.push(`tired (${store.condition[p]}%)`);
+    else if (injuryRisk(world, p) === 'high') why.push('injury risk: too many matches in his legs');
     else if (loadOf(world, p) >= 2.2) why.push('heavy legs: a lot of matches lately');
     if (store.morale[p] < 35) why.push('low morale');
     if (world.transferRequests?.[p]?.status === 'open') why.push('wants to leave');
@@ -246,7 +248,7 @@ export function assistantReport(world: World): void {
   const tired = senior.filter((p) => store.injuryDaysLeft[p] === 0 && store.condition[p] < 72);
   // A crowded run ahead: rotate, or run out of legs.
   const ahead = fixturesAhead(world, club.id, 8);
-  const abroad = ahead.filter((f) => tripTo(world, f, club.id) === 'abroad').length;
+  const abroad = ahead.filter((f) => { const t = tripTo(world, f, club.id); return t === 'abroad' || t === 'far'; }).length;
   const busy = ahead.length >= 3
     ? `A busy run: ${ahead.length} matches in the next eight days${abroad > 0 ? `, ${abroad === 1 ? 'one' : abroad} of them abroad` : ''}. ` +
       'We will have to rotate, or we will run out of legs.'
@@ -330,7 +332,8 @@ export function scoutingReport(world: World): void {
     `They play ${OFFENCE_WORDS[t.offense] ?? 'a balanced offence'}, ${TEMPO_WORDS[t.tempo] ?? 'at a normal tempo'}. ${SERVE_WORDS[t.serve] ?? ''}`,
     danger !== undefined ? `The danger man is ${store.fullName(danger.p)} (${pos(world, danger.p)}): ${(danger.points / danger.apps).toFixed(1)} points a match.` : '',
     `The match is ${f.home === club.id ? 'at home' : 'away'}, in two days.` + (
-      tripTo(world, f, club.id) === 'abroad' ? ' We fly out the day before, expect some heavy legs.'
+      tripTo(world, f, club.id) === 'far' ? ' It is a long-haul flight the day before: expect heavy legs.'
+        : tripTo(world, f, club.id) === 'abroad' ? ' We fly out the day before, expect some heavy legs.'
         : tripTo(world, f, club.id) === 'long' ? ' It is a long trip, the day before.' : ''),
     rivalryName(world, f) !== null
       ? `And it is ${rivalryName(world, f)}: expect a full house, and a board and a city that will remember the result.`

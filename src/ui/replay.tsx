@@ -15,20 +15,26 @@ import { ClubCrest, Segmented } from './components.tsx';
 import { Icon } from './icons.tsx';
 import { LiveCourt, type CourtLabels } from './LiveCourt.tsx';
 import { rallyBeats, setupScene, type CourtState, type Radar, type Scene, type ServeKind, type SideOrders } from './matchCourt.ts';
-import { bigPlayMs, playBeats, RADAR_MS, sleep, type BigPlay } from './rallyPlayer.ts';
+import { bigPlayMs, playBeats, RADAR_MS, type BigPlay } from './rallyPlayer.ts';
+import { PlayClock } from './playClock.ts';
+import { reelTitle } from '../engine/world/matchReels.ts';
 import { BigPlayCallout, CameraPicker, crowdFor, ServeRadar } from './screens/Matchday.tsx';
 import { useGame } from './state.ts';
 
 export function ReplayViewer(): JSX.Element | null {
   const g = useGame();
   if (g.world === null || g.replay === null) return null;
-  return <Replay highlight={g.replay.highlight} title={g.replay.title} />;
+  const { reel, index } = g.replay;
+  // A new rally of the reel: a new showing, from its serve.
+  return <Replay key={index ?? 0} highlight={g.replay.highlight} title={g.replay.title} reel={reel} index={index} />;
 }
 
 /** Full speed, then slow motion. */
 type Pace = 1 | 0.45;
 
-function Replay({ highlight: h, title }: { highlight: Highlight; title: string }): JSX.Element {
+function Replay({ highlight: h, title, reel, index = 0 }: {
+  highlight: Highlight; title: string; reel?: Highlight[]; index?: number;
+}): JSX.Element {
   const g = useGame();
   const world = g.world!;
   const store = world.players;
@@ -68,6 +74,21 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
   const [radar, setRadar] = useState<(Radar & { key: number }) | null>(null);
   const radarTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [view, setView] = useState<'3d' | '2d'>(g.courtView);
+  // The court's own clock: stopped, the rally holds where it is — the ball in the air.
+  const clockRef = useRef<PlayClock | null>(null);
+  if (clockRef.current === null) clockRef.current = new PlayClock();
+  const clock = clockRef.current;
+  const [paused, setPaused] = useState(false);
+  const pause = (on: boolean): void => {
+    clock.stop(on);
+    setPaused(on);
+  };
+  const others = reel !== undefined && reel.length > 1;
+  const go = (step: number): void => {
+    if (reel === undefined) return;
+    const next = (index + step + reel.length) % reel.length;
+    g.openReel(reel, next, title);
+  };
 
   /** From the serve again, at `p` — the court back where it stood before the
    *  new showing mounts, so it never starts on the last one's point. */
@@ -75,6 +96,7 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
     setScene(opening());
     setScored(false);
     setDone(false);
+    pause(false);
     setPace(p);
     setRun((r) => r + 1);
   };
@@ -82,7 +104,7 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
   useEffect(() => {
     const cancelled = { current: false };
     void (async () => {
-      await sleep(1300 / pace);
+      await clock.sleep(1300 / pace);
       if (cancelled.current) return;
       const seed = h.set * 1000 + h.scoreBefore[0] * 31 + h.scoreBefore[1];
       const beats = rallyBeats(court, h.serveTeam, h.contacts, roles, seed, nearTeam, h.winner,
@@ -95,10 +117,10 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
         setRadar({ ...r, key: Date.now() });
         clearTimeout(radarTimer.current);
         radarTimer.current = setTimeout(() => setRadar(null), RADAR_MS / pace);
-      });
+      }, undefined, clock);
       if (cancelled.current) return;
       setScored(true);
-      await sleep(2200);
+      await clock.sleep(2200);
       if (cancelled.current) return;
       // Once at full speed, then again in slow motion — then it waits for you.
       if (pace === 1 && run === 0) again(0.45);
@@ -114,6 +136,9 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') g.closeReplay();
+      else if (e.key === ' ') { e.preventDefault(); pause(!clock.stopped); }
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') go(-1);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -135,7 +160,10 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
         style={{ '--lv-home': kits[0].shirt, '--lv-away': kits[1].shirt } as CSSProperties}
       >
         <header className="hol-top">
-          <span className="hol-crumbs"><Icon name="star" size={12} /> <b>{title}</b>{day !== null && <> · {day}</>}</span>
+          <span className="hol-crumbs">
+            <Icon name="star" size={12} /> <b>{title}</b>{day !== null && <> · {day}</>}
+            {others && <> · {reelTitle(h)} ({index + 1} of {reel!.length})</>}
+          </span>
           <button className="icon-btn" onClick={() => g.closeReplay()} title="Close"><Icon name="close" size={16} /></button>
         </header>
         <div className="rp-head">
@@ -174,9 +202,11 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
             view={view}
             camera={g.courtCamera}
             numberOf={(p) => g.shirtNumber(p)}
+            clock={clock}
             crowdFill={crowdFor(world, h.competitionId ?? -1, 0.6)}
           />
           {pace !== 1 && !done && <span className="rp-slowmo"><Icon name="clock" size={12} /> Slow motion</span>}
+          {paused && !done && <span className="rp-paused"><Icon name="pause" size={12} /> Paused</span>}
           {bigPlay !== null && <BigPlayCallout key={bigPlay.key} play={bigPlay} />}
           {radar !== null && <ServeRadar key={radar.key} radar={radar} store={store} kits={kits} />}
           {done && (
@@ -195,9 +225,25 @@ function Replay({ highlight: h, title }: { highlight: Highlight; title: string }
             {view === '3d' && <CameraPicker />}
             <Segmented<'3d' | '2d'> size="sm" options={[['3d', '3D'], ['2d', '2D']]} value={view} onChange={setView} />
             <Segmented<CourtLabels> size="sm" options={[['names', 'Names'], ['off', 'Off']]} value={labels} onChange={setLabels} />
+            {others && (
+              <button className="sm icon-only" onClick={() => go(-1)} title="The rally before (←)"><Icon name="chevronLeft" size={13} /></button>
+            )}
+            <button className="sm rp-pause" onClick={() => pause(!paused)} disabled={done} title={paused ? 'Play on (space)' : 'Pause (space)'}>
+              <Icon name={paused ? 'play' : 'pause'} size={13} /> {paused ? 'Play' : 'Pause'}
+            </button>
+            <button
+              className={`sm${pace !== 1 ? ' active' : ''}`}
+              onClick={() => again(pace === 1 ? 0.45 : 1)}
+              title={pace === 1 ? 'From the serve, in slow motion' : 'From the serve, at full speed'}
+            >
+              <Icon name="clock" size={13} /> {pace === 1 ? 'Slow motion' : 'Full speed'}
+            </button>
             <button className="sm" onClick={() => again(pace)} title="Play it from the serve again">
               <Icon name="back" size={13} /> Restart
             </button>
+            {others && (
+              <button className="sm icon-only" onClick={() => go(1)} title="The next rally (→)"><Icon name="chevronRight" size={13} /></button>
+            )}
           </div>
         </footer>
       </div>

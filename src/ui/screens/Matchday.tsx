@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { AssistantDialog, AssistantReport } from '../assistantPanel.tsx';
 import { clubKit, kitFromHue, matchKits } from '../kits.ts';
 import { asItStands, liveTable, type AroundTheLeague, type Progress } from '../../engine/season/aroundTheLeague.ts';
-import { TRAVEL_COST, tripTo, type Trip } from '../../engine/world/fatigue.ts';
+import { tripCost, type Trip } from '../../engine/world/fatigue.ts';
 import { fixtureRivalry } from '../../engine/world/rivals.ts';
+import { crowdFill as arenaFill } from '../../engine/world/arena.ts';
+import { fanMoodOf } from '../../engine/world/fanMood.ts';
 import { Position, POSITION_SHORT } from '../../engine/model/positions.ts';
 import type { AttributeName } from '../../engine/model/attributes.ts';
 import { INJURY_NAMES, type PlayerStore } from '../../engine/model/players.ts';
@@ -47,7 +49,7 @@ import { PlayerDetail } from './Squad.tsx';
 import { TALK_LINES, TALK_OPTIONS, type ReactionLabel, type TalkMoment } from '../../engine/world/teamTalk.ts';
 import { CoinToss, KickOffButton } from '../matchPrelude.tsx';
 import { LivePlayerStats } from '../livePlayerStats.tsx';
-import { playCrowd, playHit, playHooter, playWhistle, setSoundOn, soundOn, type PointCue } from '../sound.ts';
+import { playCrowd, playHit, playHooter, playWhistle, setCrowdLevel, setSoundOn, soundOn, type PointCue } from '../sound.ts';
 
 /** National teams play in something like their flag's colour. */
 const NATION_HUES: Readonly<Record<string, number>> = {
@@ -144,7 +146,7 @@ async function animateRally(
 }
 
 /** A side's trip to the match, as the team sheet says it. */
-const TRIP_WORDS: Readonly<Record<Trip, string>> = { short: 'Short trip', long: 'Long trip', abroad: 'Flew in' };
+const TRIP_WORDS: Readonly<Record<Trip, string>> = { local: 'Across town', short: 'Short trip', long: 'Long trip', abroad: 'Flew in', far: 'Long-haul flight' };
 
 /** How full the stand is: a big competition draws a crowd, a big match fills the place. */
 export function crowdFor(world: World, competitionId: number, importance: number, derby = false): number {
@@ -241,11 +243,11 @@ function LineupSetup(): JSX.Element {
   const oppAvg = bestSixAverage(opponent.players, store, (p) => g.matchAvailable(p));
   // How far each side came — a club match only: national sides gather days before.
   const tripTag = (clubId: number): JSX.Element | null => {
-    const trip = md.national === null ? tripTo(world, md.fixture, clubId) : null;
-    if (trip === null || TRAVEL_COST[trip] === 0) return null;
+    const t = md.national === null ? tripCost(world, md.fixture, clubId) : null;
+    if (t === null || t.cost === 0) return null;
     return (
-      <span className="md-banner-trip" title={`Travelled the day before: ${TRAVEL_COST[trip]} condition off every player`}>
-        <Icon name="clock" size={11} /> {TRIP_WORDS[trip]} −{TRAVEL_COST[trip]}
+      <span className="md-banner-trip" title={`Travelled the day before: ${t.cost} condition off every player${t.turnaround ? ', straight after the last match' : ''}`}>
+        <Icon name="clock" size={11} /> {TRIP_WORDS[t.trip]} −{t.cost}
       </span>
     );
   };
@@ -1844,7 +1846,14 @@ function LiveMatchView(): JSX.Element {
   const last = shownLog[shownLog.length - 1]?.entry;
   const lastText = last !== undefined ? describeRallyHighlight(last, store) : null;
   const points = [...shownLog].reverse().map((l) => l.entry);
-  const crowdFill = crowdFor(world, md.fixture.competitionId, md.fixture.importance, fixtureRivalry(world, md.fixture) !== null);
+  // The stand as full as tonight's crowd (see arena.ts), and as loud as it and the supporters' mood make it.
+  const crowdFill = arenaFill(world, md.fixture) ?? crowdFor(world, md.fixture.competitionId, md.fixture.importance, fixtureRivalry(world, md.fixture) !== null);
+  const arenaClub = world.clubs[md.fixture.home];
+  const crowdLoud = (0.55 + 0.45 * crowdFill) * (arenaClub !== undefined && arenaFill(world, md.fixture) !== null ? 0.85 + 0.3 * (fanMoodOf(arenaClub) / 100) : 1);
+  useEffect(() => {
+    setCrowdLevel(crowdLoud);
+    return () => setCrowdLevel(1);
+  }, [crowdLoud]);
 
   return (
     <div className="lv" style={{ ["--lv-home" as string]: kits[0].shirt, ["--lv-away" as string]: kits[1].shirt } as CSSProperties}>

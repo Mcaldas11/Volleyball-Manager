@@ -3,6 +3,7 @@ import { releasedByManager, under21RenewalIsMine } from '../../engine/world/unde
 import { NegotiateNationalOffer } from '../nationCoach.tsx';
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { MIND_GAME_REPLIES } from '../../engine/world/mindGames.ts';
+import { EVENT_CHOICES } from '../../engine/world/clubEvents.ts';
 import { MatchReviewSheet } from '../matchReviewSheet.tsx';
 import { ContextSheet, RichBody } from '../inboxSheets.tsx';
 import { MeetingSheet } from '../staffMeeting.tsx';
@@ -30,12 +31,14 @@ import { conferenceMatch, conferenceMatchFor } from '../../engine/world/intervie
 import { contractEndYear, currentJob } from '../../engine/world/career.ts';
 import { describeHighlight, type MonthAward } from '../../engine/world/monthAwards.ts';
 import { CompetitionReviewSheet } from '../competitionReviewSheet.tsx';
+import { SeasonPreviewSheet } from '../seasonPreview.tsx';
 import { AwardsNightSheet, TeamOfSeasonSheet } from '../awardsSheet.tsx';
 import { RetirementSheet } from '../retirementSheet.tsx';
 import { NATIONS } from '../../engine/world/nations.ts';
 import { baseNation, sideName } from '../../engine/world/sides.ts';
 import { useGame } from '../state.ts';
 import { fanNameIn, previewReplies, type MatchPreview } from '../../engine/world/matchPreview.ts';
+import { HeadToHeadPanel } from './Arena.tsx';
 import type { FanComment } from '../../engine/world/fans.ts';
 import { clubMatchKits } from '../kits.ts';
 import { followsPlan } from '../../engine/world/gamePlan.ts';
@@ -424,6 +427,8 @@ function MessageDetail({ message: m }: { message: GameMessage }): JSX.Element | 
   if (m.competitionReview !== undefined) return <CompetitionReviewSheet review={m.competitionReview} />;
 
   if (m.awardsNight !== undefined) return <AwardsNightSheet night={m.awardsNight} />;
+
+  if (m.seasonPreview !== undefined) return <SeasonPreviewSheet preview={m.seasonPreview} />;
 
   if (m.retirementOf !== undefined) return <RetirementSheet p={m.retirementOf} />;
 
@@ -1145,6 +1150,8 @@ function PreviewSheet({ preview: pv }: { preview: MatchPreview }): JSX.Element {
         </div>
       </div>
 
+      <HeadToHeadPanel a={pv.home} b={pv.away} limit={3} />
+
       <div className="paper-report pv-results">
         <div className="paper-label">Every result</div>
         {pv.results.map((r) => {
@@ -1261,6 +1268,17 @@ function MessageActions({ message: m }: { message: GameMessage }): JSX.Element |
         }[approach.status]}
       </span>,
     );
+  }
+  // Club life: a decision, with its answers.
+  const clubEvent = m.clubEventId !== undefined ? world.clubEvents?.list.find((e) => e.id === m.clubEventId) : undefined;
+  if (clubEvent !== undefined) {
+    if (clubEvent.choice === undefined && clubEvent.expires >= world.day) {
+      EVENT_CHOICES[clubEvent.kind].forEach((c, i) => {
+        out.push(<button key={`ev-${c.id}`} className={`paper-btn${i === 0 ? ' primary-dark' : ''}`} title={c.hint} onClick={() => g.answerClubEvent(clubEvent.id, c.id)}>{c.label}</button>);
+      });
+    } else if (clubEvent.outcome !== undefined) {
+      out.push(<span key="ev-done" className="paper-note">{clubEvent.outcome}</span>);
+    }
   }
   // A rival coach's words before a big match: the reply.
   if (m.mindGameOf !== undefined) {

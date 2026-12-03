@@ -62,6 +62,7 @@ import { CoachesScreen, DataHubScreen, DraftScreen, SocialScreen } from './scree
 import { HelpDialog } from './help.tsx';
 import { TutorialOverlay } from './tutorial.tsx';
 import { AffiliatesScreen, OwnerScreen, CommercialScreen, FacilitiesScreen } from './screens/ClubBusiness.tsx';
+import { ArenaScreen } from './screens/Arena.tsx';
 import { SquadScreen, PlayerDetail, YouthScreen } from './screens/Squad.tsx';
 import { LineupScreen } from './screens/Lineup.tsx';
 import { FixturesScreen, TableScreen } from './screens/Match.tsx';
@@ -73,6 +74,9 @@ import {
 import { StaffScreen } from './screens/Staff.tsx';
 import { StatsScreen, RankingsScreen, HallOfFameScreen } from './screens/World.tsx';
 import { SeasonReviewScreen } from './seasonReview.tsx';
+import { AwardsCeremonyOverlay } from './awardsCeremony.tsx';
+import { SeasonPreviewScreen } from './seasonPreview.tsx';
+import { LegacyScreen } from './screens/Legacy.tsx';
 
 /** Identifies the current main-content view, so it can be keyed to replay the fade-in on change. */
 function viewKey(g: ReturnType<typeof useGame>): string {
@@ -107,7 +111,7 @@ const SECTION_GROUPS: Array<{ label: string; sections: Section[] }> = [
       {
         id: 'home', label: 'Portal', icon: 'home',
         tabs: [['home', 'Overview'], ['inbox', 'Inbox'], ['calendar', 'Calendar'], ['news', 'World News'], ['social', 'Social'],
-          ['career', 'Career'], ['achievements', 'Achievements'], ['courses', 'Courses'], ['jobs', 'Job Centre']],
+          ['career', 'Career'], ['legacy', 'Legacy'], ['achievements', 'Achievements'], ['courses', 'Courses'], ['jobs', 'Job Centre']],
       },
       { id: 'squad', label: 'Squad', icon: 'squad', tabs: [['squad', 'First team'], ['youth', 'Youth Academy'], ['planner', 'Squad Planner'], ['dressing', 'Dressing Room']] },
       {
@@ -118,7 +122,7 @@ const SECTION_GROUPS: Array<{ label: string; sections: Section[] }> = [
       {
         id: 'competitions', label: 'Competitions', icon: 'trophy',
         tabs: [['competitions', 'Overview'], ['table', 'League Table'], ['fixtures', 'Fixtures & Results'], ['internationals', 'International'],
-          ['stats', 'Player Stats'], ['rankings', 'World Rankings'], ['coaches', 'Coaches'], ['halloffame', 'Hall of Fame']],
+          ['preview', 'Season Preview'], ['stats', 'Player Stats'], ['rankings', 'World Rankings'], ['coaches', 'Coaches'], ['halloffame', 'Hall of Fame']],
       },
       {
         id: 'scouting', label: 'Recruitment', icon: 'scouting',
@@ -128,7 +132,7 @@ const SECTION_GROUPS: Array<{ label: string; sections: Section[] }> = [
       { id: 'training', label: 'Training', icon: 'training', tabs: [['training', 'Training']] },
       {
         id: 'finances', label: 'Club', icon: 'club',
-        tabs: [['finances', 'Finances'], ['commercial', 'Tickets & Sponsors'], ['facilities', 'Facilities'], ['staff', 'Staff'],
+        tabs: [['finances', 'Finances'], ['commercial', 'Tickets & Sponsors'], ['arena', 'Arena'], ['facilities', 'Facilities'], ['staff', 'Staff'],
           ['meeting', 'Staff Meeting'], ['affiliates', 'Affiliates'], ['owner', 'Owner'], ['editor', 'Editor']],
       },
     ],
@@ -200,7 +204,7 @@ function GameShell(): JSX.Element {
   const onAProfile = g.selectedPlayer !== null || g.selectedClub !== null || g.selectedReview !== null || g.selectedCompetition !== null ||
     g.selectedNation !== null || g.negotiation !== null || g.incomingOffer !== null || g.playerTalk !== null;
   const keepPronouns = g.selectedCoach !== null || g.staffNegotiation !== null || g.coachTalk !== null ||
-    (!onAProfile && ['staff', 'career', 'jobs', 'owner', 'achievements', 'courses'].includes(g.screen));
+    (!onAProfile && ['staff', 'career', 'jobs', 'owner', 'achievements', 'courses', 'legacy'].includes(g.screen));
 
   return (
     <div className={`app vm-shell vm-topnav${live ? ' vm-match-live' : ''}${inPlay ? ' vm-match-play' : ''}`} style={club !== null ? clubThemeStyle(club) : undefined}>
@@ -242,6 +246,7 @@ function GameShell(): JSX.Element {
       </div>
       <Toast />
       <TrophyOverlay />
+      <AwardsCeremonyOverlay />
       <HolidayDialog />
       <FriendlyDialog />
       <PromoteDialog />
@@ -268,6 +273,8 @@ const SCREEN_HEADINGS: Partial<Record<ScreenId, [eyebrow: string, title: string,
   director: ['Recruitment', 'A shared sporting vision.', 'Set responsibilities and keep control of recruitment.', 'staff', 'Staff'],
   career: ['Career', 'Your story on the touchline.', 'Experience, reputation and the next opportunity.', 'achievements', 'Achievements'],
   achievements: ['Your legacy', 'The milestones that tell your story.', undefined, 'courses', 'Courses'],
+  legacy: ['Career', 'The story of your career.', 'Every club, every season, every record, and the players you made.', 'achievements', 'Achievements'],
+  preview: ['Season preview', 'What the papers expect.', 'The tips, the signings of the summer, the board and the players to watch.', 'table', 'League Table'],
   courses: ['The learning never stops', 'Become the coach you want to be.', undefined, 'career', 'Career'],
   jobs: ['Your next opportunity', 'Find a challenge that fits your ambition.', undefined, 'career', 'Career'],
   staff: ['Staff', 'Expertise makes the difference.', undefined, 'meeting', 'Staff Meeting'],
@@ -368,10 +375,13 @@ function Screen(): JSX.Element {
     case 'meeting': return <StaffMeetingScreen />;
     case 'analysis': return <AnalysisScreen />;
     case 'commercial': return <CommercialScreen />;
+    case 'arena': return <ArenaScreen />;
     case 'facilities': return <FacilitiesScreen />;
     case 'affiliates': return <AffiliatesScreen />;
     case 'owner': return <OwnerScreen />;
     case 'achievements': return <AchievementsScreen />;
+    case 'legacy': return <LegacyScreen />;
+    case 'preview': return <SeasonPreviewScreen />;
     case 'courses': return <CoursesScreen />;
     case 'editor': return <EditorScreen />;
     case 'rankings': return <RankingsScreen />;

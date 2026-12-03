@@ -14,6 +14,7 @@
  * is worth paying for.
  */
 
+import { loadInjuryFactor } from './congestion.ts';
 import { newsInjury } from './news.ts';
 import { medicalQuality } from './staffMarket.ts';
 import { ageAtSeasonEnd, farewell, plansThisSeason, retirementHazard, willRetire } from './retirement.ts';
@@ -107,6 +108,8 @@ export function rollInjuries(world: World): void {
       (1.35 - durability * 0.7) *
       (1 + fatigue * 1.3) *
       (age > 30 ? 1 + (age - 30) * 0.07 : 1) *
+      // A crowded run of matches in the legs (see congestion.ts).
+      loadInjuryFactor(world, i) *
       medical[club];
 
     if (!rng.chance(risk)) continue;

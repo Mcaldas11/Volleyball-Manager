@@ -19,6 +19,8 @@ import type { TacticRead } from './tacticRead.ts';
 import type { TrainingPlan } from '../world/training.ts';
 import type { SponsorDeal } from '../world/commercial.ts';
 import type { FacilityKind, FacilityProject } from '../world/facilities.ts';
+import type { GateRecord } from '../world/arena.ts';
+import type { FanMoodEvent } from '../world/fanMood.ts';
 
 export interface Finances {
   /** Cash in hand. Negative for long enough and the club is in trouble. */
@@ -144,6 +146,17 @@ export interface Club {
   fanRef?: FanRef;
   arenaProject?: ArenaProject;
   arenaRefusedUntil?: number;
+  /** The city the club plays in, when the real data says so — see rivals.ts. Absent: read from its name. */
+  city?: string;
+  /** The arena's state, 0-100, and how the supporters feel, 0-100 — see arena.ts and fanMood.ts. Absent: worked out the first time. */
+  arenaCondition?: number;
+  fanMood?: number;
+  /** The manager's club's home crowds, the latest last — and every club's season so far. See arena.ts. */
+  gates?: GateRecord[];
+  gateSeason?: { season: number; matches: number; crowd: number; best: number };
+  /** The day the supporters' group last wrote to the manager, and what has moved them lately — see fanMood.ts. */
+  fanNoteDay?: number;
+  fanLog?: FanMoodEvent[];
   /** The manager's ticket price, a multiplier on the normal one — see commercial.ts. Absent: normal. */
   ticketPrice?: number;
   /** The sponsor signed for the season — see commercial.ts. */

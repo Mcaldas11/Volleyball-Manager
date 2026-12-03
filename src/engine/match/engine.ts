@@ -35,6 +35,7 @@ import {
 import { coverage, coverEdge, defenceLayoutsOf, hitterAcross, type AttackSource } from './defence.ts';
 import { ballMark, gapWords, landingFor, nearestLine, onLine, type BallMark, type CourtLine, type Landing } from './landing.ts';
 import { pressureOf, rateRally, type Highlight } from './highlights.ts';
+import { ReelTracker } from './reel.ts';
 import {
   aggravate, drawInjury, injuryRiskPerRally, KNOCK_HAMPER, MATCH_INJURIES, AGGRAVATE_PER_RALLY, type MatchInjury,
 } from './injury.ts';
@@ -238,6 +239,9 @@ export interface MatchSetup {
   /** Keep the match's best point and best play, rally and all, to be shown
    *  again — see highlights.ts. */
   highlights?: boolean;
+  /** Keep a highlight reel of the match: three or four rallies to watch again
+   *  after it — see reel.ts. For the manager's own matches. */
+  reel?: boolean;
   seed: number;
   /**
    * Sides whose bench the engine runs itself, [home, away]: changes during a
@@ -250,6 +254,10 @@ export interface MatchSetup {
   friendly?: boolean;
   /** Who serves first, when the coin was tossed before kickoff ([home 0, away 1]). Absent: the engine tosses it. */
   firstServe?: 0 | 1;
+  /** The home crowd's lift on the night, a multiplier on the home edge: a full and happy arena more, an empty or angry one less (see arena.ts). Absent: 1. */
+  crowdEdge?: number;
+  /** A derby: more nerves for everyone, and composure counts for more. */
+  derby?: boolean;
 }
 
 /**
@@ -342,6 +350,8 @@ export interface MatchResult {
   positionsPlayed?: ReadonlyMap<number, number>;
   /** The match's best point and best play, when asked for. */
   highlights?: Highlight[];
+  /** The match's highlight reel, in the order played, when asked for — see reel.ts. */
+  reel?: Highlight[];
   /** Who got hurt, and how it ended: came off for it, played on, got worse — see injury.ts. */
   injuries?: MatchInjury[];
   /** The match's last point, when the losing side gave it away: who erred, and how. */
@@ -798,6 +808,8 @@ export class MatchSimulator {
   private readonly recording: boolean;
   /** The best point and play so far, when the match keeps them. */
   private readonly best: { point: Highlight | null; play: Highlight | null } | null;
+  /** The match's highlight reel as it builds, when the match keeps one. */
+  private readonly reel: ReelTracker | null;
   /** The rally just played, for the match's last point. */
   private lastEntry: RallyLogEntry | null = null;
   private readonly setScores: Array<[number, number]> = [];
@@ -894,13 +906,14 @@ export class MatchSimulator {
     this.teams = [new TeamRuntime(setup.home, store, this.roles), new TeamRuntime(setup.away, store, this.roles)];
     this.log = setup.collectLog ? [] : null;
     this.best = setup.highlights === true ? { point: null, play: null } : null;
-    this.recording = setup.collectLog || this.best !== null;
+    this.reel = setup.reel === true ? new ReelTracker((p) => this.roles[p]) : null;
+    this.recording = setup.collectLog || this.best !== null || this.reel !== null;
     this.autoCoached = [setup.autoCoach?.[0] ?? false, setup.autoCoach?.[1] ?? false];
 
     // Home advantage: a real but modest effect, applied as a confidence bump to
     // the home side. Worth roughly 3-4 percentage points of match win rate.
     if (!setup.neutralVenue) {
-      this.teams[0].venue = HOME_EDGE;
+      this.teams[0].venue = HOME_EDGE * (setup.crowdEdge ?? 1);
       this.teams[1].venue = AWAY_EDGE;
     }
   }
@@ -980,7 +993,7 @@ export class MatchSimulator {
     for (const t of [0, 1] as const) if (this.teams[t].mustLeave.length > 0) this.coachInjuries(t);
 
     const serving = this.serving;
-    const before = this.best !== null
+    const before = this.best !== null || this.reel !== null
       ? { court: this.snapshot(), sets: [this.teams[0].setsWon, this.teams[1].setsWon] as [number, number] }
       : null;
     const entry = this.playRally(serving);
@@ -988,6 +1001,9 @@ export class MatchSimulator {
     const winner = entry.winner;
     const bestBefore = this.best !== null ? { ...this.best } : null;
     if (before !== null) this.weighHighlight(entry, before.court, before.sets);
+    if (before !== null && this.reel !== null) {
+      this.reel.add(entry, before.court, { sets: before.sets, setTarget: this.setTarget, setsToWin: this.setsToWin });
+    }
 
     this.noteCall(entry, serving, bestBefore);
     this.lastEntry = entry;
@@ -1756,6 +1772,7 @@ export class MatchSimulator {
       highlights: this.best !== null
         ? [this.best.point, this.best.play].filter((h): h is Highlight => h !== null)
         : undefined,
+      ...(this.reel !== null ? { reel: this.reel.pick(this.findMvp()) } : {}),
       lastPoint: this.lastPointLost(),
     };
   }
@@ -3121,7 +3138,9 @@ export class MatchSimulator {
     const closeness = Math.max(0, 1 - lead / 6);
     const lateness = Math.min(1, Math.max(a, b) / target);
     const decider = setNo >= (this.setup.format === MatchFormat.BestOf5 ? 4 : 2) ? 1.25 : 1;
-    const pressure = this.setup.importance * closeness * lateness * decider;
+    // A derby: the stands, the city, the bragging rights. Nerves from the first serve, more when it is tight.
+    const derby = this.setup.derby === true;
+    const pressure = (this.setup.importance + (derby ? 0.15 : 0)) * closeness * lateness * decider + (derby ? 0.12 : 0);
 
     for (let t = 0; t < 2; t++) {
       const team = this.teams[t];
@@ -3130,7 +3149,9 @@ export class MatchSimulator {
       for (let z = 0; z < 6; z++) {
         const p = effectivePlayerAt(team.court, z, this.roles, team.liberoIdx, team.onServe);
         const r = team.rate(p);
-        const clutch = (r.bigMatch - 0.5) * 0.5 + (r.composure - 0.5) * 0.5;
+        const clutch = derby
+          ? (r.bigMatch - 0.5) * 0.4 + (r.composure - 0.5) * 0.75
+          : (r.bigMatch - 0.5) * 0.5 + (r.composure - 0.5) * 0.5;
         r.confidence = clamp(edge * momentumBoost * (1 + clutch * pressure * 0.16), 0.72, 1.28);
       }
     }

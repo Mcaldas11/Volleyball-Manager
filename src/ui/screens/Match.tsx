@@ -26,6 +26,7 @@ import { Dropdown } from '../dropdown.tsx';
 import { Icon } from '../icons.tsx';
 import { WatchLiveMenu } from '../watchLive.tsx';
 import { seasonLabel } from './Squad.tsx';
+import { MatchHighlightsStrip } from '../highlightReel.tsx';
 
 type NameLookup = { shortName: (i: number) => string };
 
@@ -280,6 +281,8 @@ export function MatchScreen({ onClose }: { onClose?: () => void } = {}): JSX.Ele
         {result.mvp >= 0 && <MvpRating />}
         <span className="faint">{result.totalRallies} rallies</span>
       </div>
+
+      {!national && <MatchHighlightsStrip fixtureId={watched.fixture.id} title={`${homeName} v ${awayName}`} />}
 
       <div className="report-body">
         {!hasBox && (

@@ -25,11 +25,14 @@ import { staffHiringDay } from '../world/staffHiring.ts';
 import { directorDay } from '../world/director.ts';
 import { blockedMovesDay } from '../world/blockedMoves.ts';
 import { mindGamesDay } from '../world/mindGames.ts';
+import { clubEventsDay } from '../world/clubEvents.ts';
+import { relationshipsWeek } from '../world/relationships.ts';
 import { postMatchReview } from '../world/postMatchReview.ts';
 import { staffMeetingDay } from '../world/staffMeeting.ts';
 import { matchPreviews } from '../world/matchPreview.ts';
 import { campDay } from '../world/camp.ts';
 import { predictionsDay } from '../world/predictions.ts';
+import { seasonPreviewDay } from '../world/seasonPreview.ts';
 import { calendarOf } from '../world/calendar.ts';
 import { watchedInMatch } from '../world/nationalExtras.ts';
 import { deadlineDay, deadlineMorning, rumoursAboutUs } from '../world/market.ts';
@@ -40,9 +43,13 @@ import { ownerDay, ownerSeasonStart } from '../world/owners.ts';
 import { closeInjuryCase, relapseAfterMatch } from '../world/treatment.ts';
 import { mentoringWeek } from '../world/mentoring.ts';
 import { ebbLoads, noteMatchLoad, recoveryFactor, travelEve } from '../world/fatigue.ts';
-import { fixtureRivalry } from '../world/rivals.ts';
+import { scheduleLoadDay } from '../world/congestion.ts';
+import { firstTeamSquad, reservesDay } from '../world/reserves.ts';
+import { fixtureRivalry, noteMeeting } from '../world/rivals.ts';
+import { matchAtmosphere, matchAttendance, recordGate } from '../world/arena.ts';
 import { internationalDay } from '../world/internationals.ts';
 import { bareResult, keepMatchReport } from '../world/matchReports.ts';
+import { keepReel } from '../world/matchReels.ts';
 import { noteAnalysis } from '../world/analysis.ts';
 import { newsDay, postNews } from '../world/news.ts';
 import type { Rng } from '../core/rng.ts';
@@ -291,7 +298,9 @@ function opponentsStudy(world: World, fixture: Fixture): void {
  * else, just its own squad.
  */
 export function matchSquadClub(world: World, club: Club | undefined): Club | undefined {
-  if (club === undefined || club.under21Of === undefined) return club;
+  if (club === undefined) return club;
+  // Its first team: the reserves left out, tired starters rested in a crowded spell (see reserves.ts).
+  if (club.under21Of === undefined) return firstTeamSquad(world, club);
   // Under 21 for the season: born in its first year less 20 or later (2006 or later for 2026/27).
   const players = matchSquadPlayers(world, club);
   if (players.length === club.players.length) return club;
@@ -463,9 +472,13 @@ export function detailedMatchSetup(
     format: fixture.format,
     importance: fixture.importance,
     neutralVenue: fixture.neutralVenue,
+    // The home crowd, as full and as happy as it is tonight; a derby's nerves.
+    ...matchAtmosphere(world, fixture),
     collectLog: detailed || friendly,
     // The manager's own matches anywhere, and his league's: their best moments are kept.
     highlights: ownLeague || (detailed && !friendly),
+    // The manager's own: a reel of the best rallies, to watch again after it.
+    reel: world.userClubId >= 0 && (fixture.home === world.userClubId || fixture.away === world.userClubId) && !isTestMatch(world, fixture),
     // Drawn here, after both sides are set up — where the season has always drawn it.
     seed: seed(),
     // Nobody is on the bench to make the changes: the engine makes them for both sides.
@@ -499,6 +512,7 @@ export function applyMatchResult(
   collectHighlights(world, fixture, result);
   // The manager's own matches: the box score is kept, to be read again — and the analyst takes his notes.
   keepMatchReport(world, fixture, result);
+  keepReel(world, fixture, result);
   noteAnalysis(world, fixture, result);
 
   const homeStats = result.stats.home.players;
@@ -560,6 +574,8 @@ function aftermath(
   // A player rushed back from an injury may break down again.
   relapseAfterMatch(world, fixture.id, [...home, ...away]);
   if (!competitive) return;
+  // Rivals' meetings, and the manager's club's, kept for the head-to-head.
+  noteMeeting(world, fixture);
   fansAfterMatch(world, fixture);
   payAppearanceBonuses(world, fixture.home, home);
   payAppearanceBonuses(world, fixture.away, away);
@@ -640,13 +656,20 @@ function applyMatchFinances(world: World, home: Club, away: Club, fixture: Fixtu
   const draw = comp !== undefined ? Math.min(1, comp.reputation / 8000) : 0.5;
   // The price brings the crowd, or keeps it away — and each pays it.
   const price = ticketPriceOf(home);
-  // A derby fills the place.
-  const derby = fixtureRivalry(world, fixture) !== null ? 1.35 : 1;
-  // A following bigger than the arena fills it; a dwindled one leaves seats empty.
-  const attendance = crowdAt(home.arenaCapacity * (0.42 + 0.5 * draw) * derby * fanFactor(home) * world.rng.range(0.78, 1.08), price);
-  const gate = Math.round(
-    Math.min(attendance, home.arenaCapacity) * (home.finances.ticketIncomePerMatch / Math.max(1, home.arenaCapacity)) * price,
-  );
+  // The night's dice, drawn where they always were; the crowd itself is the match's own (see arena.ts).
+  const roll = world.rng.range(0.78, 1.08);
+  // Who comes: the following, the form, the opponent, a derby, the stage, the supporters' mood, the state of the place.
+  const night = matchAttendance(world, fixture, price);
+  let gate: number;
+  if (night !== null) {
+    gate = night.gate;
+    if (!isFriendly(world, fixture)) recordGate(world, fixture, night.crowd, night.seats, night.gate);
+  } else {
+    // A derby fills the place.
+    const derby = fixtureRivalry(world, fixture) !== null ? 1.35 : 1;
+    const attendance = crowdAt(home.arenaCapacity * (0.42 + 0.5 * draw) * derby * fanFactor(home) * roll, price);
+    gate = Math.round(Math.min(attendance, home.arenaCapacity) * (home.finances.ticketIncomePerMatch / Math.max(1, home.arenaCapacity)) * price);
+  }
   home.finances.balance += gate;
   home.finances.seasonIncome += gate;
 
@@ -701,6 +724,8 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
   directorDay(world);
   blockedMovesDay(world);
   mindGamesDay(world);
+  // Club life between the matches: now and then, something for the manager to decide.
+  clubEventsDay(world);
   delegationDay(world);
   // The scouts' missions: a report each week. And the agents' own business.
   recruitmentDay(world);
@@ -743,6 +768,8 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
   internationalDay(world);
   newsDay(world, (todays ?? []).map((id) => world.fixtures[id]));
   predictionsDay(world);
+  // The papers' preview of the manager's league, the day they give their tips.
+  seasonPreviewDay(world);
 
   // Any press conference for a match just played goes stale unfinished; line
   // up tomorrow's, if the user's club or national team has one, before the day rolls over.
@@ -759,6 +786,9 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
   competitionReviewsDay(world);
   // The staff's reports: the national squad's club form, the ranking, the assistant's week, the next opponent.
   reportsDay(world);
+  // The reserves' weekly match; match fitness, and the staff's word on a crowded week.
+  reservesDay(world);
+  scheduleLoadDay(world);
 
   // Training and injury rolls happen on a weekly cadence rather than daily, so
   // their cost does not scale with how many matches were played.
@@ -769,6 +799,7 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
       mentoringWeek(world);
       supportersWeek(world);
       dressingRoomWeek(world);
+      relationshipsWeek(world);
       playerHappinessWeek(world);
       changesOfMind(world);
       trainPositions(world);

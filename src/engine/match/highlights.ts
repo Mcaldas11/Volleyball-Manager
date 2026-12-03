@@ -50,6 +50,8 @@ export interface Highlight {
   digs: number;
   /** The receiving side's passers, when it lined up other than the usual three. */
   passers?: number[];
+  /** On a match's reel: what the rally is remembered for — see reel.ts. */
+  tag?: import('./reel.ts').ReelTag;
   /** Filled in once the match goes on the record. */
   fixtureId?: number;
   competitionId?: number;

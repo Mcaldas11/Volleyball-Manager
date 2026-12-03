@@ -15,6 +15,8 @@
 
 import type { Club } from '../model/club.ts';
 import { postMessage } from './inbox.ts';
+import { arenaConditionOf, renovationOption } from './arena.ts';
+import { fanMoodAfterMatch, fanMoodSigning, fanMoodWeek } from './fanMood.ts';
 import { fixtureRivalry } from './rivals.ts';
 import { euros, type Fixture, type World } from './world.ts';
 
@@ -60,6 +62,7 @@ export function fansAfterMatch(world: World, f: Fixture): void {
   const homeWon = f.homeSets > f.awaySets;
   grow(homeWon ? home : away, 1 + 0.003 * derby);
   grow(homeWon ? away : home, 1 - 0.0015 * derby);
+  fanMoodAfterMatch(world, f);
 }
 
 /** A trophy brings the town out. */
@@ -71,6 +74,7 @@ export function fansTrophy(world: World, clubId: number): void {
 /** A star signed: the shirts sell. */
 export function fansSigning(world: World, club: Club, p: number): void {
   const store = world.players;
+  fanMoodSigning(world, club, p);
   const better = club.players.filter((q) => q !== p && store.currentAbility[q] > store.currentAbility[p]).length;
   if (better > 1) return;
   grow(club, 1.03);
@@ -85,6 +89,7 @@ export function fansSigning(world: World, club: Club, p: number): void {
 
 /** The week: every following drifts towards what its club's standing draws, and the merchandise follows it. */
 export function supportersWeek(world: World): void {
+  fanMoodWeek(world);
   for (const club of world.clubs) {
     if (club.players.length === 0) continue;
     const fans = fansOf(club);
@@ -102,24 +107,36 @@ export interface ArenaProject {
   /** The board's answer, then — once approved — the day the stand opens. */
   until: number;
   stage: 'asked' | 'building';
+  /** A new stand, or the old place done up — absent: a new stand. */
+  kind?: 'expand' | 'renovate';
+  /** The seats closed while the builders are in. */
+  closed?: number;
+  /** For a renovation: the arena's state when it is done. */
+  to?: number;
+  /** Months of work. */
+  days?: number;
 }
 
 /** What the board weighs a new stand on. */
 const ARENA_REFUSAL_DAYS = 120;
 
 /** The two stands the club could build: a tenth more, or a quarter. */
-export function expansionOptions(club: Club): Array<{ seats: number; cost: number; days: number }> {
+export function expansionOptions(club: Club): Array<{ seats: number; cost: number; days: number; closed: number }> {
   return [0.1, 0.25].map((share) => {
     const seats = Math.max(200, Math.round((club.arenaCapacity * share) / 100) * 100);
     const cost = Math.round((seats * (700 + club.reputation / 10000 * 900)) / 10_000) * 10_000;
-    return { seats, cost, days: Math.min(300, 120 + Math.round(seats / 40)) };
+    // The end the new stand goes up at is closed while it does.
+    const closed = Math.round((club.arenaCapacity * (share === 0.1 ? 0.1 : 0.2)) / 100) * 100;
+    return { seats, cost, days: Math.min(300, 120 + Math.round(seats / 40)), closed };
   });
 }
 
 /** Why the manager can't ask for a new stand now — or null when he can. */
 export function expansionBlock(world: World, club: Club): string | null {
   const project = club.arenaProject;
-  if (project !== undefined) return project.stage === 'asked' ? 'The board is still considering it.' : 'A new stand is already being built.';
+  if (project !== undefined) {
+    return project.stage === 'asked' ? 'The board is still considering it.' : project.kind === 'renovate' ? 'The arena is already being done up.' : 'A new stand is already being built.';
+  }
   if ((club.arenaRefusedUntil ?? -1) > world.day) return `The board turned it down, ask again in ${club.arenaRefusedUntil! - world.day} days.`;
   return null;
 }
@@ -130,8 +147,21 @@ export function requestExpansion(world: World, club: Club, seats: number): strin
   if (block !== null) return block;
   const option = expansionOptions(club).find((o) => o.seats === seats);
   if (option === undefined) return 'There is no such plan.';
-  club.arenaProject = { seats, cost: option.cost, until: world.day + 4 + (world.day % 4), stage: 'asked' };
+  club.arenaProject = { seats, cost: option.cost, until: world.day + 4 + (world.day % 4), stage: 'asked', kind: 'expand', closed: option.closed, days: option.days };
   return `Your plan for ${seats.toLocaleString('en-GB')} more seats (${euros(option.cost)}) is with the board.`;
+}
+
+/** Ask the board to do the old place up: the arena as good as new, some seats closed while the work goes on. */
+export function requestRenovation(world: World, club: Club): string {
+  const block = expansionBlock(world, club);
+  if (block !== null) return block;
+  const option = renovationOption(club);
+  if (option === null) return 'The arena is in fine shape, there is nothing to do up.';
+  club.arenaProject = {
+    seats: 0, cost: option.cost, until: world.day + 4 + (world.day % 4), stage: 'asked', kind: 'renovate',
+    closed: option.closed, to: option.to, days: option.days,
+  };
+  return `Your plan to renovate ${club.arenaName} (${euros(option.cost)}) is with the board.`;
 }
 
 /** Each day: the board's answer, and the stand opening. The manager's club only. */
@@ -148,21 +178,41 @@ export function arenaDay(world: World): void {
       club.arenaRefusedUntil = world.day + ARENA_REFUSAL_DAYS;
       postMessage(world, {
         category: 'board', from: 'The Board',
-        subject: 'New stand turned down',
+        subject: project.kind === 'renovate' ? 'Renovation turned down' : 'New stand turned down',
         body: !affordable
-          ? `The board can't find ${euros(project.cost)} for a new stand, the club would want well over that in the bank first.`
+          ? `The board can't find ${euros(project.cost)} for ${project.kind === 'renovate' ? 'the works' : 'a new stand'}, the club would want well over that in the bank first.`
           : 'The board isn\'t ready to build on your say-so with results as they are.',
       });
       return;
     }
-    const days = expansionOptions(club).find((o) => o.seats === project.seats)?.days ?? 180;
+    const days = project.days ?? expansionOptions(club).find((o) => o.seats === project.seats)?.days ?? 180;
     f.balance -= project.cost;
     club.arenaProject = { ...project, stage: 'building', until: world.day + days };
+    const closedNote = (project.closed ?? 0) > 0 ? ` About ${(project.closed ?? 0).toLocaleString('en-GB')} seats will be closed while the work goes on.` : '';
+    if (project.kind === 'renovate') {
+      postMessage(world, {
+        category: 'board', from: 'The Board',
+        subject: 'Renovation approved',
+        body: `The board has agreed to spend ${euros(project.cost)} doing up ${club.arenaName}. The work starts now and should take about ${Math.max(1, Math.round(days / 30))} months.${closedNote}`,
+      });
+      return;
+    }
     postMessage(world, {
       category: 'board', from: 'The Board',
       subject: 'New stand approved',
       body: `The board has agreed to spend ${euros(project.cost)} on ${project.seats.toLocaleString('en-GB')} more seats. ` +
-        `The builders start now; it should open in about ${Math.round(days / 30)} months.`,
+        `The builders start now; it should open in about ${Math.round(days / 30)} months.${closedNote}`,
+    });
+    return;
+  }
+  // The works done: the arena as good as new, every seat open again.
+  if (project.kind === 'renovate') {
+    club.arenaCondition = Math.max(arenaConditionOf(club), project.to ?? 96);
+    club.arenaProject = undefined;
+    postMessage(world, {
+      category: 'board', from: 'The Board',
+      subject: 'The renovated arena reopens',
+      body: `The work on ${club.arenaName} is finished, and every seat is open again. The supporters will notice the difference.`,
     });
     return;
   }

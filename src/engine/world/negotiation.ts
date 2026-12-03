@@ -17,6 +17,7 @@
  */
 
 import { fansSigning } from './supporters.ts';
+import { fanMoodSale } from './fanMood.ts';
 import type { Club } from '../model/club.ts';
 import { bidTurnedDown, stanceLine, type OfferStance } from './offerStance.ts';
 import { PlayerFlag } from '../model/players.ts';
@@ -158,7 +159,11 @@ export function completeTransfer(
   store.setFlag(playerIdx, PlayerFlag.Transferable, false);
   store.setFlag(playerIdx, PlayerFlag.LoanListed, false);
   const oldClubId = store.clubId[playerIdx];
-  if (oldClubId >= 0 && world.clubs[oldClubId] !== undefined) noteDeparture(world, world.clubs[oldClubId], playerIdx);
+  if (oldClubId >= 0 && world.clubs[oldClubId] !== undefined) {
+    noteDeparture(world, world.clubs[oldClubId], playerIdx);
+    // A favourite sold: the supporters feel it — sold to a rival, they don't forgive it.
+    fanMoodSale(world, world.clubs[oldClubId], playerIdx, buyingClub.id);
+  }
   logTransfer(world, playerIdx, oldClubId, buyingClub.id, oldClubId >= 0 || paid ? fee : 0, logSeason);
   if (oldClubId >= 0) {
     const oldClub = world.clubs[oldClubId];

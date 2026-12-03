@@ -23,7 +23,9 @@ import { ordinal, postMessage } from './inbox.ts';
 import { averageRating } from './records.ts';
 import type { Competition, SeasonAwardLine, SeasonRecord, World } from './world.ts';
 
-export type AccoladeKind = 'player' | 'coach' | 'young' | 'team';
+export type AccoladeKind = 'player' | 'coach' | 'young' | 'team'
+  // The awards night's stat awards in the manager's league, and his club's own (see awardsCeremony.ts).
+  | 'scorer' | 'server' | 'blocker' | 'clubPlayer' | 'clubYoung' | 'clubSigning';
 
 /** One award, on the record. */
 export interface Accolade {
@@ -63,10 +65,16 @@ export interface AwardsNight {
 
 const KIND_NAMES: Readonly<Record<AccoladeKind, string>> = {
   player: 'Player of the Year', coach: 'Coach of the Year', young: 'Young Player of the Year', team: 'Team of the Season',
+  scorer: 'Top Scorer', server: 'Best Server', blocker: 'Best Blocker',
+  clubPlayer: 'Player of the Season', clubYoung: 'Young Player of the Season', clubSigning: 'Signing of the Season',
 };
 
+/** The club's own awards, given in its name rather than the league's. */
+const CLUB_KINDS: ReadonlySet<AccoladeKind> = new Set<AccoladeKind>(['clubPlayer', 'clubYoung', 'clubSigning']);
+
 /** An award's full name: "World Player of the Year", "Italy Superliga Coach of the Year". */
-export function accoladeTitle(world: World, a: { kind: AccoladeKind; scope: number | 'world' }): string {
+export function accoladeTitle(world: World, a: { kind: AccoladeKind; scope: number | 'world'; clubId?: number }): string {
+  if (CLUB_KINDS.has(a.kind)) return `${(a.clubId !== undefined ? world.clubs[a.clubId]?.name : undefined) ?? 'Club'} ${KIND_NAMES[a.kind]}`;
   if (a.scope === 'world') return a.kind === 'team' ? 'World Team of the Year' : `World ${KIND_NAMES[a.kind]}`;
   return `${world.competitions[a.scope]?.name ?? 'League'} ${KIND_NAMES[a.kind]}`;
 }
@@ -297,7 +305,7 @@ function record(world: World, night: AwardsNight): void {
 }
 
 /** A nominee's name — "you" for the manager. */
-function nomineeName(world: World, n: Nominee): string {
+export function nomineeName(world: World, n: Nominee): string {
   if (n.p !== undefined) return world.players.fullName(n.p);
   if (n.coach === -1) return `${world.manager.firstName} ${world.manager.lastName}`;
   const s = n.coach !== undefined ? world.staff[n.coach] : undefined;
@@ -334,7 +342,8 @@ function announce(world: World, night: AwardsNight, from: string, name: string):
  * anyone moves club: every top-flight league's and the manager's own, on the
  * record, and his league's and the world's to his inbox.
  */
-export function seasonAwards(world: World, seasonRecord: SeasonRecord, extras: SeasonAwardLine[]): void {
+export function seasonAwards(world: World, seasonRecord: SeasonRecord, extras: SeasonAwardLine[]): AwardsNight[] {
+  const nights: AwardsNight[] = [];
   const titles = titlesBy(world, seasonRecord);
   const own = world.userClubId >= 0 ? world.clubs[world.userClubId]?.leagueId : undefined;
   const leagues = world.competitions.filter((c) => c.kind === 'league' && c.participants.length > 0 && (c.tier <= 1 || c.id === own));
@@ -342,6 +351,7 @@ export function seasonAwards(world: World, seasonRecord: SeasonRecord, extras: S
     const night = leagueNight(world, comp, titles);
     if (night === null) continue;
     record(world, night);
+    nights.push(night);
     // The winners speak, and dedicate it.
     for (const a of night.awards) {
       const w = a.shortlist[0];
@@ -352,9 +362,10 @@ export function seasonAwards(world: World, seasonRecord: SeasonRecord, extras: S
   }
   const top = leagues.filter((c) => c.tier <= 1);
   const night = worldNight(world, top, titles);
-  if (night === null) return;
+  if (night === null) return nights;
   night.extras = extras;
   record(world, night);
+  nights.push(night);
   // The World Player of the Year is the season's, for the record books.
   const best = night.awards.find((a) => a.kind === 'player')?.shortlist[0];
   if (best?.p !== undefined) seasonRecord.playerOfTheYear = best.p;
@@ -363,6 +374,7 @@ export function seasonAwards(world: World, seasonRecord: SeasonRecord, extras: S
   if (young?.p !== undefined) seasonRecord.youngPlayerOfTheYear = young.p;
   const y = world.startYear + world.season;
   announce(world, night, 'FIVB', `World awards ${y}/${String(y + 1).slice(2)}`);
+  return nights;
 }
 
 /** A player's awards, newest first. */

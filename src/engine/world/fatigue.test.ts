@@ -2,7 +2,7 @@ import { calendarOf } from './calendar.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceDay, newSeasonContext, startSeason } from '../season/seasonEngine.ts';
-import { ebbLoads, loadOf, noteMatchLoad, recoveryFactor, TRAVEL_COST, travelEve, tripTo } from './fatigue.ts';
+import { ebbLoads, loadOf, noteMatchLoad, recoveryFactor, TRAVEL_COST, travelEve, tripCost, tripTo } from './fatigue.ts';
 import { NATIONS } from './nations.ts';
 import { clubCity } from './rivals.ts';
 import { generateWorld } from './worldGen.ts';
@@ -16,12 +16,14 @@ test('the away side travels the day before: a short trip, a long one across a bi
     ({ home, away, neutralVenue } as unknown as Fixture);
   const [ita1, ita2, bra1, bra2] = [clubOf('ITA'), clubOf('ITA', 1), clubOf('BRA'), clubOf('BRA', 1)];
   assert.equal(tripTo(world, fx(ita1, ita2), ita1), null, 'at home');
-  assert.equal(tripTo(world, fx(ita1, ita2), ita2), 'short');
-  assert.equal(tripTo(world, fx(bra1, bra2), bra2), clubCity(world, world.clubs[bra1]) === clubCity(world, world.clubs[bra2]) ? 'short' : 'long', 'Brazil is a big country');
+  assert.equal(tripTo(world, fx(ita1, ita2), ita2), clubCity(world, world.clubs[ita1]) === clubCity(world, world.clubs[ita2]) ? 'local' : 'short');
+  assert.equal(tripTo(world, fx(bra1, bra2), bra2), clubCity(world, world.clubs[bra1]) === clubCity(world, world.clubs[bra2]) ? 'local' : 'long', 'Brazil is a big country');
   const [x, y] = world.clubs.filter((c) => c.nation === nation('BRA')).flatMap((c) => world.clubs
     .filter((d) => d.id !== c.id && d.nation === c.nation && clubCity(world, d) === clubCity(world, c)).map((d) => [c.id, d.id]))[0];
-  assert.equal(tripTo(world, fx(x, y), y), 'short', 'across town, even in Brazil');
-  assert.equal(tripTo(world, fx(ita1, bra1), bra1), 'abroad');
+  assert.equal(tripTo(world, fx(x, y), y), 'local', 'across town, even in Brazil');
+  assert.equal(tripTo(world, fx(ita1, bra1), bra1), 'far', 'another continent');
+  const fra1 = clubOf('FRA');
+  assert.equal(tripTo(world, fx(ita1, fra1), fra1), 'abroad', 'a European trip');
   assert.equal(tripTo(world, fx(ita1, ita2, true), ita1), 'short', 'at a neutral venue both sides travel');
 
   // On the eve of a match day, the away side's legs.
@@ -36,8 +38,10 @@ test('the away side travels the day before: a short trip, a long one across a bi
   for (const p of [...home.players, ...away.players]) world.players.condition[p] = 100;
   world.day = f.day;
   travelEve(world);
-  assert.ok(TRAVEL_COST.long > 0 && TRAVEL_COST.abroad > TRAVEL_COST.long && TRAVEL_COST.short === 0);
-  assert.ok(away.players.every((p) => world.players.condition[p] === 100 - TRAVEL_COST.long));
+  assert.ok(TRAVEL_COST.local === 0 && TRAVEL_COST.short < TRAVEL_COST.long && TRAVEL_COST.long < TRAVEL_COST.abroad && TRAVEL_COST.abroad < TRAVEL_COST.far);
+  const cost = tripCost(world, f, f.away)!.cost;
+  assert.equal(cost, tripCost(world, f, f.away)!.turnaround ? 3 : TRAVEL_COST.long);
+  assert.ok(away.players.every((p) => world.players.condition[p] === 100 - cost));
   assert.ok(home.players.every((p) => world.players.condition[p] === 100), 'the home side stays put');
 });
 

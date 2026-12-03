@@ -241,6 +241,8 @@ export class RealWorldPlan {
       club.name = rc.name;
       club.shortName = rc.shortName;
       club.arenaName = rc.arena ?? `${rc.name} Arena`;
+      // Where it plays, for its derbies: the real data's city.
+      if (rc.city && rc.city !== 'Default') club.city = rc.city;
       if (rc.logo) club.crest = logoCrest(rc.logo, rc.shortName);
       // A fixed standing, the same in every world: its country, its division and its place in the table.
       const rank = order.length > 1 ? i / (order.length - 1) : 0;

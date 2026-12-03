@@ -34,7 +34,11 @@ import { Icon, type IconName } from '../icons.tsx';
 import { ClubHistoryCard } from '../clubHistory.tsx';
 import { affiliatesOf } from '../../engine/world/affiliates.ts';
 import { useGame } from '../state.ts';
+import { hasPlayerHighlights, PlayerHighlights } from '../highlightReel.tsx';
 import { ShirtNumber } from '../shirtNumber.tsx';
+import { BondRow } from './DressingRoom.tsx';
+import { reserveAppsOf } from '../../engine/world/reserves.ts';
+import { matchFitness } from '../../engine/world/congestion.ts';
 
 type SquadSort =
   | 'number' | 'name' | 'pos' | 'age' | 'height' | 'spike' | 'block' | 'ability' | 'potential'
@@ -136,6 +140,7 @@ export function SquadScreen(): JSX.Element {
           <p>
             <ClubCrest club={club} size={20} /> <span translate="no">{club.name}</span> <span>·</span>{' '}
             <span>{squad.length} players</span> <span>·</span> <span>{squad.length - injured} available</span>
+            {squad.some((p) => g.isReserve(p)) && <><span>·</span> <span>{squad.filter((p) => g.isReserve(p)).length} in the reserves</span></>}
           </p>
         </div>
         <div className="athlete-head-actions">
@@ -304,6 +309,7 @@ export function SquadScreen(): JSX.Element {
                               {store.clubId[p] !== club.id && club.under21Of !== undefined && (
                                 <span className="u21-first-team" title="On the senior club's books: he plays for you on your match days">1st team</span>
                               )}
+                              {g.isReserve(p) && <span className="reserve-tag" title="In the reserves: he plays for them each week and is left out of the first team">Res</span>}
                             </b>
                             <small>
                               {age(p)} <span>years</span>
@@ -383,6 +389,16 @@ export function SquadScreen(): JSX.Element {
           </div>
           <div className="athlete-dossier-actions">
             <button className="primary athlete-wide" data-tour="open-profile" onClick={() => g.select(sel)}>Open full profile <Icon name="arrowRight" size={15} /></button>
+            {g.canRunReserves() && club.players.includes(sel) && !store.hasFlag(sel, PlayerFlag.Youth) && (
+              <button
+                className="athlete-wide reserve-toggle"
+                disabled={g.processing || (!g.isReserve(sel) && g.reserveBlock(sel) !== null)}
+                title={g.isReserve(sel) ? 'Bring him back into the first team' : g.reserveBlock(sel) ?? 'He plays for the reserves each week, stays match fit, and is left out of the first team'}
+                onClick={() => g.toggleReserve(sel)}
+              >
+                <Icon name="swap" size={15} /> {g.isReserve(sel) ? 'Back to the first team' : 'Move to the reserves'}
+              </button>
+            )}
             <Dropdown<number>
               value={null}
               placeholder="Compare with…"
@@ -407,6 +423,11 @@ export function SquadScreen(): JSX.Element {
             <Bar value={store.condition[sel]} wide />
             <span>Morale <Morale value={store.morale[sel]} /></span>
             <Status store={store} i={sel} />
+            {matchFitness(world, sel) < 100 && (
+              <span className="match-fitness-line" title="Weeks without a match: his condition is held short of full until he plays again. The reserves keep fringe players sharp.">
+                Match fitness <b className="warn-text">{matchFitness(world, sel)}%</b>
+              </span>
+            )}
           </div>
         </aside>
       </div>
@@ -555,12 +576,13 @@ function CareerTimeline({ p }: { p: number }): JSX.Element {
 }
 
 /** The player profile's tabs — one screen each, the way FM splits a profile. */
-type ProfileTab = 'overview' | 'stats' | 'timeline' | 'details';
+type ProfileTab = 'overview' | 'stats' | 'timeline' | 'details' | 'highlights';
 const PROFILE_TABS: ReadonlyArray<[ProfileTab, string, IconName]> = [
   ['overview', 'Overview', 'user'],
   ['stats', 'Statistics', 'stats'],
   ['timeline', 'Career', 'career'],
   ['details', 'Contract & Career', 'finances'],
+  ['highlights', 'Highlights', 'star'],
 ];
 
 /** How good a hand is, 1-20, in the words FM uses for a foot — and how many of the six pips it lights. */
@@ -866,7 +888,8 @@ export function PlayerDetail(): JSX.Element | null {
 
       <div className="profile-tabs">
         <div className="profile-tablist" role="tablist">
-          {PROFILE_TABS.map(([id, label, icon]) => (
+          {/* His plays on a reel: only when there are some. */}
+          {PROFILE_TABS.filter(([id]) => id !== 'highlights' || hasPlayerHighlights(world, p)).map(([id, label, icon]) => (
             <button
               key={id}
               role="tab"
@@ -1015,13 +1038,28 @@ export function PlayerDetail(): JSX.Element | null {
       {tab === 'stats' && (
         <div className="profile-stats-grid">
           <SeasonStatsCard world={world} p={p} form={form} />
-          <Card title="Development" icon="stats" className="profile-dev">
-            <AbilityChart p={p} potential={isOwn ? store.potentialAbility[p] : undefined} />
-          </Card>
+          {reserveAppsOf(world, p).length > 0 ? (
+            <div className="profile-side-stack">
+              <Card title="Development" icon="stats" className="profile-dev">
+                <AbilityChart p={p} potential={isOwn ? store.potentialAbility[p] : undefined} />
+              </Card>
+              <ReserveCard world={world} p={p} />
+            </div>
+          ) : (
+            <Card title="Development" icon="stats" className="profile-dev">
+              <AbilityChart p={p} potential={isOwn ? store.potentialAbility[p] : undefined} />
+            </Card>
+          )}
         </div>
       )}
 
       {tab === 'timeline' && <CareerTimeline p={p} />}
+
+      {tab === 'highlights' && (
+        <Card title="Highlights" icon="star" className="profile-highlights">
+          <PlayerHighlights p={p} />
+        </Card>
+      )}
 
       {tab === 'overview' && (
         <div className="profile-grid">
@@ -1092,6 +1130,7 @@ export function PlayerDetail(): JSX.Element | null {
             </Card>
             <ClubHistoryCard world={world} p={p} />
           </div>
+          <div className="stack">
           <Card title="Career" icon="trophy">
             <KV k="Matches">{store.careerMatches[p].toLocaleString()}</KV>
             <KV k="Points">{store.careerPoints[p].toLocaleString()}</KV>
@@ -1102,6 +1141,8 @@ export function PlayerDetail(): JSX.Element | null {
             <InternationalHonours p={p} />
             <PlayerAwards p={p} />
           </Card>
+          {club !== null && <PlayerRelationships p={p} />}
+          </div>
           <Card title="Contract" icon="finances">
             <KV k="Club">{club !== null ? <ClubLink id={club.id} /> : 'Free agent'}</KV>
             {club !== null && (
@@ -1182,6 +1223,33 @@ export function PlayerDetail(): JSX.Element | null {
  * A player's season, split by competition — appearances, points, and the
  * average match rating in each — with last season one click away.
  */
+/** His reserve matches this season: how many, how well, and the last few. */
+function ReserveCard({ world, p }: { world: World; p: number }): JSX.Element {
+  const g = useGame();
+  const apps = reserveAppsOf(world, p);
+  const avg = apps.reduce((sum, a) => sum + a.rating, 0) / apps.length;
+  const won = apps.filter((a) => a.won).length;
+  return (
+    <Card title="Reserves" icon="squad" className="profile-reserves">
+      <div className="reserve-summary">
+        <span><small>Matches</small><b>{apps.length}</b></span>
+        <span><small>Won</small><b>{won}</b></span>
+        <span><small>Av Rat</small><RatingBadge value={avg} size="sm" /></span>
+        <span><small>Best</small><b>{Math.max(...apps.map((a) => a.rating)).toFixed(1)}</b></span>
+      </div>
+      <ul className="reserve-apps">
+        {apps.slice(-3).reverse().map((a) => (
+          <li key={a.day}>
+            <span className="faint">{g.dateLabelForDay(a.day)}</span>
+            <span>{a.won ? 'W' : 'L'} v {a.opp}</span>
+            <RatingBadge value={a.rating} size="sm" />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function SeasonStatsCard({ world, p, form }: { world: World; p: number; form: number[] }): JSX.Element {
   const [which, setWhich] = useState(world.season);
   const lines = seasonRecords(world, p, which);
@@ -1712,6 +1780,21 @@ function MoreTags({ rest }: { rest: string[] }): JSX.Element | null {
 }
 
 /** A player's individual awards — the players of the year, the teams of the season — newest first. */
+/** Who he gets on with at his club, and who he doesn't. */
+function PlayerRelationships({ p }: { p: number }): JSX.Element {
+  const g = useGame();
+  const bonds = g.bondsOf(p);
+  const friends = bonds.filter((b) => b.kind === 'close' || b.kind === 'friend').slice(0, 3);
+  const foes = bonds.filter((b) => b.kind === 'rival' || b.kind === 'cool').reverse().slice(0, 2);
+  return (
+    <Card title="Relationships" icon="squad" className="profile-relations">
+      {friends.length + foes.length === 0
+        ? <span className="faint">Gets on with everyone, close to no one.</span>
+        : [...friends, ...foes].map((b) => <BondRow key={b.p} b={b} onPick={(q) => g.select(q)} />)}
+    </Card>
+  );
+}
+
 function PlayerAwards({ p }: { p: number }): JSX.Element | null {
   const g = useGame();
   const world = g.world!;

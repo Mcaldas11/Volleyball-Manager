@@ -11,7 +11,10 @@ import { contractEndSeason, DAYS_PER_SEASON, seasonEndDay, TRANSFER_WINDOWS, typ
 import { SESSIONS, weekPlan, weekStartOf } from '../../engine/world/training.ts';
 import { youthRound, youthRoundDay } from '../../engine/world/youth.ts';
 import { Icon } from '../icons.tsx';
+import { fixtureRivalry, rivalryName } from '../../engine/world/rivals.ts';
 import { WatchLiveMenu } from '../watchLive.tsx';
+import { CONGESTED_WEEK, TRIP_LABELS } from '../../engine/world/congestion.ts';
+import { tripCost } from '../../engine/world/fatigue.ts';
 import { formatDate, useGame, type ScreenId } from '../state.ts';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -19,7 +22,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Something on the calendar besides a match. */
 interface DayNote {
   label: string;
-  kind: 'deadline' | 'window' | 'training' | 'youth' | 'u21' | 'academy' | 'club';
+  kind: 'deadline' | 'window' | 'training' | 'youth' | 'u21' | 'academy' | 'club' | 'load';
 }
 
 /** The calendar's layers: what can be shown on it besides the matches, each on or off. */
@@ -177,6 +180,20 @@ export function CalendarScreen(): JSX.Element {
     (world.fixturesByDay.get(day) ?? [])
       .map((id) => world.fixtures[id])
       .filter((f) => f.home === club.id || f.away === club.id));
+  // The weeks on show with three competitive matches or more: congested, marked as such.
+  const congested = new Set<number>();
+  if (showClub) {
+    for (let w = 0; w < 6; w++) {
+      const monday = gridStart + w * 7;
+      let n = 0;
+      for (let d = monday; d < monday + 7; d++) n += ownOn(d).filter((f) => world.competitions[f.competitionId]?.kind !== 'friendly').length;
+      if (n >= CONGESTED_WEEK) {
+        congested.add(monday);
+        add(monday, { kind: 'load', label: `${n} matches this week` });
+      }
+    }
+  }
+  const weekOf = (day: number): number => gridStart + Math.floor((day - gridStart) / 7) * 7;
   // The national team's matches across the seasons the six weeks on show and the next few months span.
   const nationalAll: NationalDate[] = [...new Set([
     Math.floor(gridStart / DAYS_PER_SEASON), Math.floor((gridStart + 41) / DAYS_PER_SEASON), world.season,
@@ -189,6 +206,13 @@ export function CalendarScreen(): JSX.Element {
     if (x.m.played) g.openIntlReport(x.m.id, true);
     else if (x.m.day === today && g.nationalMatchToday() !== null) g.openNationalMatchday();
     else g.openTournament(x.t.id);
+  };
+
+  // An away trip, as the selected day tells it: how far, and what it costs.
+  const tripLine = (f: Fixture): string => {
+    const t = tripCost(world, f, club.id);
+    if (t === null) return f.neutralVenue ? 'Neutral venue' : 'Away';
+    return `${f.neutralVenue ? 'Neutral venue' : 'Away'}, ${TRIP_LABELS[t.trip].toLowerCase()}${t.cost > 0 ? `, ${t.cost} condition` : ''}${t.turnaround ? ', quick turnaround' : ''}`;
   };
 
   const upcomingClub = showClub ? g.ownFixtures().filter((f) => !f.played && f.day >= today).slice(0, 5) : [];
@@ -217,7 +241,7 @@ export function CalendarScreen(): JSX.Element {
     ? [...(layers.has('windows') ? [...notesOn(day), ...internationalNotes(world, day).filter((n) => !nationalLabels.has(n.label))] : []), ...(layerNotes.get(day) ?? [])]
     : []);
   const selectedNotes = notesFor(selectedDay);
-  const noteScreen = (n: { label: string; kind: string }): ScreenId => (n.kind === 'training' ? 'training'
+  const noteScreen = (n: { label: string; kind: string }): ScreenId => (n.kind === 'training' || n.kind === 'load' ? 'training'
     : n.kind === 'youth' || n.kind === 'u21' || n.kind === 'academy' ? 'youth'
       : n.kind === 'window' || n.kind === 'deadline' ? 'transfers'
         : /facilit|building/i.test(n.label) ? 'facilities' : 'squad');
@@ -292,7 +316,7 @@ export function CalendarScreen(): JSX.Element {
                 return (
                   <div
                     key={day}
-                    className={`cal-cell${inMonth ? '' : ' out'}${day === today ? ' today' : ''}${day < today ? ' past' : ''}${day > today ? ' ahead' : ''}${day === selectedDay ? ' selected' : ''}`}
+                    className={`cal-cell${inMonth ? '' : ' out'}${congested.has(weekOf(day)) ? ' congested' : ''}${day === today ? ' today' : ''}${day < today ? ' past' : ''}${day > today ? ' ahead' : ''}${day === selectedDay ? ' selected' : ''}`}
                     title={g.dateLabelForDay(day)}
                     role="button"
                     tabIndex={0}
@@ -353,7 +377,7 @@ export function CalendarScreen(): JSX.Element {
                   <Icon name="ball" size={19} />
                   <span>
                     <b>{opp?.name ?? 'Match'}</b>
-                    <small>{world.competitions[f.competitionId]?.name} · {f.home === club.id ? 'Home' : 'Away'}</small>
+                    <small>{world.competitions[f.competitionId]?.name} · {f.home === club.id && !f.neutralVenue ? 'Home' : tripLine(f)}{rivalryName(world, f) !== null ? ` · ${rivalryName(world, f)!.replace(/^the /, 'The ')}` : ''}</small>
                     <small>{f.played ? `${f.homeSets}–${f.awaySets}` : 'Prepare match'}</small>
                   </span>
                 </button>
@@ -517,6 +541,7 @@ export function CalendarScreen(): JSX.Element {
           <span><b className="lg-u21">U21</b>: the under-21 side's match</span>
           <span><b className="lg-academy">Academy</b>: programmes, reports, the scouts' finds</span>
           <span><b className="lg-club">Club</b>: contracts, loans, building work</span>
+          <span><b className="lg-load">Congested</b>: a week with {CONGESTED_WEEK} matches or more, rotate</span>
           <span><b className="lg-result">W / L</b>: final result</span>
         </section>
       </aside>
@@ -565,6 +590,9 @@ function FixtureChip({ fixture: f }: { fixture: Fixture }): JSX.Element {
       : comp?.kind === 'friendly' ? 'friendly' : 'cup';
   const tag = shortCompName(comp);
   const name = `${tag !== '' ? `${tag} · ` : ''}${opp?.name ?? '—'} (${f.neutralVenue ? 'N' : isHome ? 'H' : 'A'})`;
+  // A derby, or the classic, flagged on the day.
+  const rivalry = fixtureRivalry(world, f);
+  const derby = rivalry !== null ? <span className={`cal-derby ${rivalry}`}>{rivalry === 'derby' ? 'Derby' : 'Classic'}</span> : null;
   if (f.played) {
     const us = isHome ? f.homeSets : f.awaySets;
     const them = isHome ? f.awaySets : f.homeSets;
@@ -572,7 +600,7 @@ function FixtureChip({ fixture: f }: { fixture: Fixture }): JSX.Element {
     return (
       <button className={`cal-chip result ${won ? 'win' : 'loss'}`} title={`${comp?.name ?? ''}: ${opp?.name ?? ''} ${us}-${them}, open the match report`}
         onClick={(e) => { e.stopPropagation(); g.openMatchReport(f.id, true); }}>
-        {won ? 'W' : 'L'} {us}-{them} · {name}
+        {derby}{won ? 'W' : 'L'} {us}-{them} · {name}
       </button>
     );
   }
@@ -585,7 +613,7 @@ function FixtureChip({ fixture: f }: { fixture: Fixture }): JSX.Element {
         if (opp !== undefined) g.selectClub(opp.id);
       }}
     >
-      {name}
+      {derby}{name}
     </button>
   );
 }

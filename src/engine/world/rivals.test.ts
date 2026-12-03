@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceDay, newSeasonContext, startSeason } from '../season/seasonEngine.ts';
 import { appointManager } from './career.ts';
-import { clubCity, fixtureRivalry, rivalryName, rivalryOf, rivalsOf } from './rivals.ts';
+import { clubCity, fixtureRivalry, rivalryInfo, rivalryName, rivalryOf, rivalsOf } from './rivals.ts';
 import { generateWorld } from './worldGen.ts';
 import { stubManager } from './world.ts';
 
@@ -18,7 +18,10 @@ test('clubs of one city are derby rivals; each country\'s two leading clubs play
       assert.equal(rivalryOf(world, r.clubId, a.id), r.kind, 'both ways');
       if (r.kind === 'derby') {
         derbies++;
-        assert.equal(clubCity(world, world.clubs[r.clubId]), clubCity(world, a));
+        // Its city's, or its region's.
+        const info = rivalryInfo(world, a.id, r.clubId)!;
+        if (clubCity(world, world.clubs[r.clubId]) !== clubCity(world, a)) assert.match(info.title, /^the \S+ derby$/);
+        else assert.equal(info.place, clubCity(world, a));
       }
     }
   }
@@ -31,7 +34,7 @@ test('clubs of one city are derby rivals; each country\'s two leading clubs play
   rivalsOf(world, 0);
   assert.equal(JSON.stringify(world.classics), classics);
   const [a, b] = world.classics![0];
-  assert.equal(rivalryOf(world, a, b), clubCity(world, world.clubs[a]) === clubCity(world, world.clubs[b]) ? 'derby' : 'classic');
+  assert.equal(rivalryOf(world, a, b), rivalryInfo(world, a, b)!.place !== null ? 'derby' : 'classic');
   assert.equal(rivalryOf(world, a, a), null);
 });
 
@@ -53,4 +56,20 @@ test('a derby: the scouts call it one, the papers and the fans make it one', () 
   const story = world.news.find((n) => n.fans?.story === 'derby' && (n.clubId === club.id || n.otherClubId === club.id));
   assert.ok(story !== undefined, 'the paper calls it the derby');
   assert.ok(story.body.includes(rivalryName(world, derby)!));
+});
+
+test('an under-21 side is no derby rival of a first team, its own club\'s or a neighbour\'s', () => {
+  const world = generateWorld({ seed: 81, startYear: 2026, scale: 'small', manager: stubManager() });
+  const senior = world.clubs.find((c) => c.under21Of === undefined && rivalsOf(world, c.id).some((r) => r.kind === 'derby'))!;
+  const rival = rivalsOf(world, senior.id).find((r) => r.kind === 'derby')!;
+  // Give the neighbour an under-21 side of the same city, and the club one of its own.
+  const side = { ...world.clubs[rival.clubId], id: world.clubs.length, under21Of: rival.clubId };
+  world.clubs.push(side);
+  const own = { ...senior, id: world.clubs.length, under21Of: senior.id };
+  world.clubs.push(own);
+  assert.equal(rivalryOf(world, senior.id, side.id), null);
+  assert.equal(rivalryOf(world, senior.id, own.id), null);
+  assert.ok(rivalsOf(world, senior.id).every((r) => world.clubs[r.clubId].under21Of === undefined));
+  // Two under-21 sides of one city still have their derby.
+  assert.equal(rivalryOf(world, side.id, own.id), rivalryOf(world, senior.id, rival.clubId));
 });

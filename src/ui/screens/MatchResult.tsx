@@ -11,6 +11,7 @@ import { ClubCrest, Flag, PlayerFace, RatingBadge, Status } from '../components.
 import { Icon } from '../icons.tsx';
 import { useGame } from '../state.ts';
 import { BoxScore } from './Match.tsx';
+import { MatchHighlightsStrip } from '../highlightReel.tsx';
 
 /** The stat that made a player of the match stand out, in words. */
 function headlineStat(s: PlayerMatchStats, pos: Position): string {
@@ -161,6 +162,8 @@ export function MatchResultScreen(): JSX.Element | null {
         </section>
         )}
       </div>
+
+      {!national && short === undefined && <MatchHighlightsStrip fixtureId={fixture.id} title={`${watched.homeName} v ${watched.awayName}`} />}
 
       {short !== undefined ? <SquadAvailability clubId={short.id} /> : (
         <section className="mr-card mr-box">

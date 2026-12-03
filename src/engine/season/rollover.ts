@@ -25,6 +25,8 @@ import { fansTrophy } from '../world/supporters.ts';
 import { newsChampions, newsExtension, newsSignings } from '../world/news.ts';
 import { competitionReviewsDay } from '../world/competitionReview.ts';
 import { seasonAwards } from '../world/accolades.ts';
+import { holdAwardsCeremony } from '../world/awardsCeremony.ts';
+import { noteLegacySeason } from '../world/legacy.ts';
 import { staffSeasonEnd } from '../world/staffMarket.ts';
 import { compareTableRows, sponsorshipFor, tvRightsFor, type Club } from '../model/club.ts';
 import { PlayerFlag } from '../model/players.ts';
@@ -112,7 +114,9 @@ export function endSeason(world: World, ctx: SeasonContext): RolloverReport {
   // The season's individual awards — the leagues' and the world's — while
   // everyone is still where he played it.
   recordSeasonAwards(world, ctx, record);
-  seasonAwards(world, record, seasonAwardLines(world, record));
+  const nights = seasonAwards(world, record, seasonAwardLines(world, record));
+  // The manager's league and club hold their awards night, for the ceremony.
+  holdAwardsCeremony(world, nights);
   // The user's season review reads the tables and books before they are settled.
   const review = beginSeasonReview(world, ctx);
   // Next season's continental places and super cups go on this season's results.
@@ -123,12 +127,17 @@ export function endSeason(world: World, ctx: SeasonContext): RolloverReport {
   // The board weigh the season against what the club stands for.
   judgePhilosophy(world);
   const finishes = captureFinishes(world);
+  // The manager's club and league as the season ended, for his legacy: before anyone goes up or down.
+  const legacyClub = world.userClubId;
+  const legacyLeague = world.clubs[legacyClub]?.leagueId ?? -1;
   applyPromotionRelegation(world, report);
   // The under-21 divisions trade their sides too: the champions and the playoff's winners up.
   under21PromotionRelegation(world);
   // Every board judges its coach's season — before the summer's contracts
   // run out, so a club that parts with the user renews its own players.
   seasonReckoning(world, record, finishes);
+  // The season on the manager's record, now the boards have judged it.
+  noteLegacySeason(world, finishes, legacyClub, legacyLeague);
   // A challenge the career began with: done, failed, or still on.
   challengeSeasonEnd(world, world.season);
 

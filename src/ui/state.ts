@@ -39,7 +39,8 @@ import { setUiGame } from './gameGender.ts';
 import { arrangeFriendly, frameOf, toggleFrame, toggleWatch } from '../engine/world/nationalExtras.ts';
 import { recommendToYouthSide, sentDownTo, toggleSendDown } from '../engine/world/youthNational.ts';
 import { startCourse } from '../engine/world/courses.ts';
-import { requestExpansion } from '../engine/world/supporters.ts';
+import { requestExpansion, requestRenovation } from '../engine/world/supporters.ts';
+import { matchAtmosphere } from '../engine/world/arena.ts';
 import { askOwner } from '../engine/world/owners.ts';
 import { atRisk, chooseTreatment, type InjuryCase, type Treatment } from '../engine/world/treatment.ts';
 import { menteesOf, mentorBlock, mentorOf, setMentor } from '../engine/world/mentoring.ts';
@@ -133,6 +134,8 @@ import { NATIONS } from '../engine/world/nations.ts';
 import { baseNation, isYouthSide, sideAge, type YouthAge } from '../engine/world/sides.ts';
 import { isCupFinal, trophyAtStake } from '../engine/season/cups.ts';
 import { answerMindGame, type MindGameReply } from '../engine/world/mindGames.ts';
+import { answerClubEvent } from '../engine/world/clubEvents.ts';
+import { bondsOf, socialView, type Bond, type SocialView } from '../engine/world/relationships.ts';
 import { startChallenge, type ChallengeId } from '../engine/world/challenges.ts';
 import { createClub, draftAutoPick, draftPick, finishDraft, runDraftToUser, startDraft, type NewClub } from '../engine/world/createClub.ts';
 import { rateRally } from '../engine/match/highlights.ts';
@@ -168,6 +171,7 @@ import {
 } from '../engine/world/academy.ts';
 import { notePlayerEvent, playerTimeline, type TimelineItem } from '../engine/world/playerTimeline.ts';
 import { answerCallUp, answerMatchCall, askForSenior, callUpFromUnder21, managedSide, matchSquadPlayers, sendToUnder21, under21SideOf } from '../engine/world/under21.ts';
+import { canRunReserves, isReserve, moveToReserves, recallFromReserves, reserveBlock } from '../engine/world/reserves.ts';
 import { diagnose, emptyStats, mergeStats, opponentCounter, playStats, type Diagnosis, type Finding, type TacticChange } from '../engine/match/assistant.ts';
 import { PREP_VARIANTS, runPrepLab, scoutOpponent, type LabResult, type ScoutedOpponent } from '../engine/world/prepLab.ts';
 import { currentFamiliarity, overallFamiliarity } from '../engine/match/tacticFamiliarity.ts';
@@ -229,15 +233,15 @@ export type ScreenId =
   | 'home' | 'inbox' | 'calendar' | 'competitions' | 'squad' | 'lineup' | 'tactics' | 'rotations' | 'fixtures' | 'table'
   | 'transfers' | 'training' | 'finances' | 'staff' | 'scouting'
   | 'youth' | 'stats' | 'rankings' | 'halloffame' | 'career' | 'jobs' | 'news' | 'internationals'
-  | 'dressing' | 'commercial' | 'facilities' | 'affiliates' | 'analysis' | 'owner' | 'achievements' | 'courses' | 'editor'
+  | 'dressing' | 'commercial' | 'arena' | 'facilities' |'affiliates' | 'analysis' | 'owner' | 'achievements' | 'courses' | 'editor'
   | 'planner' | 'meeting' | 'shortlist' | 'missions' | 'deadline' | 'director' | 'datahub' | 'social' | 'coaches'
-  | 'diagnosis' | 'preplab';
+  | 'diagnosis' | 'preplab' | 'legacy' | 'preview';
 
 /** The screens that still make sense without a club — everything a manager
  *  between jobs can look at. */
 export const CLUBLESS_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>([
   'home', 'inbox', 'career', 'jobs', 'competitions', 'stats', 'rankings', 'halloffame', 'news', 'internationals',
-  'achievements', 'courses', 'editor', 'social', 'coaches',
+  'achievements', 'courses', 'editor', 'social', 'coaches', 'legacy',
 ]);
 
 /** The team screens a national team has as well as a club: its squad, its team sheet, its instructions, its rotations. */
@@ -800,7 +804,7 @@ class Game {
   /** The pre-season tournaments' window — host one, answer invitations, the brackets — while it is open. */
   cupsDialog = false;
   /** A point or play being shown again, and what it is. */
-  replay: { highlight: Highlight; title: string } | null = null;
+  replay: { highlight: Highlight; title: string; reel?: Highlight[]; index?: number } | null = null;
   /** The instructions left last time, offered again next time. */
   holidayPlan: HolidayPlan = DEFAULT_HOLIDAY;
   /** The processing window, up while days pass — one on Continue, many on
@@ -864,6 +868,8 @@ class Game {
   /** Set right after a rollover the user's own club won a league title in —
    *  cleared once the celebration has been shown. */
   trophyCelebration: TrophyCelebration | null = null;
+  /** The awards night of the season just ended, open full-screen over everything — see awardsCeremony.ts. */
+  ceremonyOpen = false;
   busy = false;
   notice = '';
   /** Where the header's back/forward buttons lead — browser-style: any fresh
@@ -943,6 +949,7 @@ class Game {
     this.watched = null;
     this.lastRollover = null;
     this.trophyCelebration = null;
+    this.ceremonyOpen = false;
     this.notice = '';
     this.screen = 'home';
     this.inboxSelected = null;
@@ -1057,6 +1064,7 @@ class Game {
       this.watched = null;
       this.lastRollover = null;
       this.trophyCelebration = null;
+      this.ceremonyOpen = false;
       this.notice = '';
       this.screen = 'home';
       this.inboxSelected = null;
@@ -2136,6 +2144,14 @@ class Game {
     this.emit();
   }
 
+  /** One rally of a match's highlight reel, or of a player's, played again — the rest of the reel a click away. */
+  openReel(reel: Highlight[], index: number, title: string): void {
+    const highlight = reel[index];
+    if (highlight === undefined) return;
+    this.replay = { highlight, title, reel, index };
+    this.emit();
+  }
+
   closeReplay(): void {
     this.replay = null;
     this.emit();
@@ -2528,6 +2544,9 @@ class Game {
     // The day this season closes on — the new one's calendar may differ.
     const closesOn = calendarOf(world).rollover;
     this.lastRollover = endSeason(world, this.ctx);
+    // The league's and the club's awards night, before anything else of the new summer.
+    const night = world.awardsCeremony;
+    this.ceremonyOpen = night !== undefined && night.season === world.season - 1 && night.seen !== true;
     this.notice = `Season ${world.year} complete.`;
 
     // The season just ended opens as its full-screen review, the way FM
@@ -2559,6 +2578,21 @@ class Game {
       world.day++;
       if (world.day % DAYS_PER_SEASON === 0) world.year++;
     }
+  }
+
+  /** Sit through the last awards night again. */
+  openCeremony(): void {
+    if (this.world?.awardsCeremony === undefined) return;
+    this.ceremonyOpen = true;
+    this.emit();
+  }
+
+  /** The awards night over, sat through or skipped. */
+  closeCeremony(): void {
+    const night = this.world?.awardsCeremony;
+    if (night !== undefined) night.seen = true;
+    this.ceremonyOpen = false;
+    this.emit();
   }
 
   /** Close the trophy celebration overlay. */
@@ -3405,9 +3439,13 @@ class Game {
       format: md.fixture.format,
       importance: md.fixture.importance,
       neutralVenue: md.fixture.neutralVenue,
+      // The home crowd tonight, and a derby's nerves — see arena.ts.
+      ...matchAtmosphere(world, md.fixture),
       collectLog: true,
       // A league match's best point and play go in the running for the month's awards.
       highlights: !isFriendly(world, md.fixture),
+      // The manager's own match: its best rallies kept, to watch again after it.
+      reel: true,
       seed: world.rng.next(),
       friendly: isFriendly(world, md.fixture),
       firstServe: this.firstServeOf(md),
@@ -4519,6 +4557,25 @@ class Game {
     this.emit();
   }
 
+  /** The club's room as a social map: circles, loners, rivalries, friendships. */
+  socialView(): SocialView | null {
+    const world = this.world;
+    const club = this.club;
+    return world === null || club === null ? null : socialView(world, club);
+  }
+
+  /** A player's bonds with his team-mates, warmest first. */
+  bondsOf(p: number): Bond[] {
+    return this.world === null ? [] : bondsOf(this.world, p);
+  }
+
+  /** Answer a club-life event in the inbox. */
+  answerClubEvent(id: number, choice: string): void {
+    if (this.world === null) return;
+    this.notice = answerClubEvent(this.world, id, choice);
+    this.emit();
+  }
+
   /** The club's dressing room as it stands. */
   dressingRoom(): DressingRoom | null {
     const world = this.world;
@@ -4763,6 +4820,15 @@ class Game {
     const club = this.club;
     if (world === null || club === null) return;
     this.notice = requestExpansion(world, club, seats);
+    this.emit();
+  }
+
+  /** Ask the board to renovate the arena. */
+  requestRenovation(): void {
+    const world = this.world;
+    const club = this.club;
+    if (world === null || club === null) return;
+    this.notice = requestRenovation(world, club);
     this.emit();
   }
 
@@ -7502,6 +7568,28 @@ class Game {
   sendToUnder21(p: number): void {
     if (this.world === null || this.club === null) return;
     this.notice = sendToUnder21(this.world, this.club, p).text;
+    this.emit();
+  }
+
+  /** Whether the club can run reserves: it has no under-21 side (see reserves.ts). */
+  canRunReserves(): boolean {
+    return this.world !== null && this.club !== null && canRunReserves(this.world, this.club);
+  }
+
+  /** Whether a player is in the club's reserves. */
+  isReserve(p: number): boolean {
+    return this.world !== null && isReserve(this.world, p);
+  }
+
+  /** Why a player cannot drop to the reserves, or null. */
+  reserveBlock(p: number): string | null {
+    return this.world === null || this.club === null ? 'No club.' : reserveBlock(this.world, this.club, p);
+  }
+
+  /** Move a player between the first team and the reserves. */
+  toggleReserve(p: number): void {
+    if (this.world === null || this.club === null) return;
+    this.notice = (isReserve(this.world, p) ? recallFromReserves : moveToReserves)(this.world, this.club, p).text;
     this.emit();
   }
 

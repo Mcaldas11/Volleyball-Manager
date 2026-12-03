@@ -39,8 +39,8 @@ test('a season makes the news: coaches, rumours, injuries, results and the month
   }
   assert.ok(news.some((n) => n.headline.includes('Player of the Month')));
   assert.ok(news.some((n) => n.headline.includes('Coach of the Month')));
-  // A paper, not a firehose: a handful of stories a week, the players' own words among them.
-  assert.ok(news.length > 60 && news.length < 460, `${news.length} stories in a season`);
+  // A paper, not a firehose: a handful of stories a week, the players' own words and the derby previews among them.
+  assert.ok(news.length > 60 && news.length < 490, `${news.length} stories in a season`);
   assert.ok(news.filter((n) => n.kind === 'press' && n.quote !== undefined).length < 60, 'players speak, but not every day');
 });
 

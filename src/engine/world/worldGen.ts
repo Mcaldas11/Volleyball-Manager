@@ -209,6 +209,12 @@ export function generateWorld(opts: WorldGenOptions): World {
   real?.placeInternationals(world);
   // Each real division in the order of today's table, the leader the strongest.
   real?.lineUpTables(world);
+  // Where each real club stands in its real table today, for the first season's preview.
+  if (real !== null) {
+    const places: Record<number, number> = {};
+    for (const [clubId, rc] of real.clubs) if (rc.standing !== null && rc.standing !== undefined) places[clubId] = rc.standing;
+    world.realTable = places;
+  }
   // The under-21s with more ahead of them.
   liftYoungPotential(world, real?.handSetPotential);
   // Every club can pay the squad it starts with.

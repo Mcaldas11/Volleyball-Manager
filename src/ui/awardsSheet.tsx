@@ -69,7 +69,7 @@ export function TeamOfSeasonSheet({ team }: { team: { title: string; picks: Drea
 }
 
 /** One of the shortlisted: a player, a coach, or the manager himself. */
-function NomineeRow({ n, winner }: { n: Nominee; winner: boolean }): JSX.Element {
+export function NomineeRow({ n, winner }: { n: Nominee; winner: boolean }): JSX.Element {
   const g = useGame();
   const world = g.world!;
   const store = world.players;

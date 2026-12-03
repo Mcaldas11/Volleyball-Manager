@@ -29,6 +29,7 @@ import { isCupCompetition, isCupFinal, stageLabel } from '../season/cups.ts';
 import { playoffTieOf, tieHasFixture } from '../season/playoffs.ts';
 import { PLAYOFF_ROUND_BASE } from '../season/schedule.ts';
 import { cityBankFor } from './cities.ts';
+import { rivalryInfo } from './rivals.ts';
 import { nationalTeamOf, nationName, squadOf, userNation, type IntlMatch, type Tournament } from './internationals.ts';
 import { baseNation } from './sides.ts';
 import { NATIONS } from './nations.ts';
@@ -192,6 +193,8 @@ export interface Ctx {
   ownPos: number;
   oppPos: number;
   city: string;
+  /** What the papers call the derby, when it is one: "the Kraków derby", "the eternal derby". */
+  derby?: string;
   injured: number;
   oppStar: number;
   ownStar: number;
@@ -357,10 +360,13 @@ function contextFor(world: World, f: Fixture, kind: InterviewKind): { ctx: Ctx; 
       occasions.push('Relegation battle');
     }
   }
-  const city = cityOf(club);
-  if (city !== '' && opp.nation === club.nation && cityOf(opp) === city) {
+  // A derby: the city's, the region's, or one of the old ones.
+  let city = cityOf(club);
+  const rivalry = comp?.kind === 'friendly' ? null : rivalryInfo(world, club.id, opp.id);
+  if (rivalry?.kind === 'derby') {
     tags.add('derby');
-    occasions.push(`${city} derby`);
+    if (rivalry.place !== null) city = rivalry.place;
+    occasions.push(rivalry.place !== null ? `${rivalry.place} derby` : rivalry.title.replace(/^the /, '').replace(/^./, (ch) => ch.toUpperCase()));
   }
   if (tags.has('clubworld') && occasions.length === 0) occasions.push('World Club Cup');
   if (tags.has('continental') && occasions.length === 0) occasions.push(compName);
@@ -428,7 +434,7 @@ function contextFor(world: World, f: Fixture, kind: InterviewKind): { ctx: Ctx; 
     (comp === undefined ? 'Match' : comp.kind === 'league' ? 'League match' : `${compName} · ${stage}`);
   return {
     ctx: {
-      world, club, opp, comp, compName, tags, run, oppRun, ownPos, oppPos, city,
+      world, club, opp, comp, compName, tags, run, oppRun, ownPos, oppPos, city, ...(rivalry?.kind === 'derby' ? { derby: rivalry.title } : {}),
       injured: own.injured, oppStar: theirs.star, ownStar: own.star, mvp: f.mvp, score,
       facts: gatherFacts(world, f, kind, club.id, opp.id),
     },
@@ -769,7 +775,7 @@ const PRE: readonly Archetype[] = [
   },
   {
     kind: 'pre', needs: ['derby'], weight: 7,
-    prompt: (c) => `It's the ${c.city} derby. What does this match mean to the fans?`,
+    prompt: (c) => `It's ${c.derby ?? `the ${c.city} derby`}. What does this match mean to the fans?`,
     answers: () => [
       'It means everything to them, and we feel that responsibility.',
       "It's the match everyone circles in the calendar. We know what it means.",
@@ -777,6 +783,18 @@ const PRE: readonly Archetype[] = [
       "It's special, but the points count the same.",
       'This city has one team that matters, and tomorrow we prove it.',
       'Bragging rights stay with us. I promise the fans that.',
+    ],
+  },
+  {
+    kind: 'pre', needs: ['derby'], weight: 5,
+    prompt: () => 'Derbies are played on the nerves as much as on the court. How do you keep your players calm?',
+    answers: () => [
+      'We talk about it, we do not hide from it. Then we focus on our volleyball.',
+      'The ones who handle the noise best will play. Composure is part of the job.',
+      'Nerves are normal. The first few points will settle everyone.',
+      'It is one match. We prepare for it like any other.',
+      'Our players live for nights like this. The nerves are on their side, not ours.',
+      'Let them feel the pressure. We are going to enjoy it.',
     ],
   },
   {
@@ -1149,7 +1167,7 @@ const POST: readonly Archetype[] = [
   },
   {
     kind: 'post', needs: ['derby'], weight: 5,
-    prompt: (c) => (c.tags.has('won') ? `The ${c.city} derby is yours. What does that mean?` : `Beaten in the ${c.city} derby. How do you face the fans?`),
+    prompt: (c) => { const d = c.derby ?? `the ${c.city} derby`; return c.tags.has('won') ? `${d.charAt(0).toUpperCase()}${d.slice(1)} is yours. What does that mean?` : `Beaten in ${d}. How do you face the fans?`; },
     answers: (c) => (c.tags.has('won')
       ? [
         'It means the world to our fans. This one is for them.',

@@ -23,7 +23,7 @@ import type { World } from './world.ts';
 /** What a story is, as the fans see it. */
 export type FanStory =
   | 'rumour' | 'signing' | 'extension' | 'sacked' | 'appointed' | 'injury' | 'shock' | 'top' | 'retiring' | 'retired'
-  | 'playerAward' | 'coachAward' | 'title' | 'match' | 'derby'
+  | 'playerAward' | 'coachAward' | 'title' | 'match' | 'derby' | 'derbyPreview'
   | 'nationTitle' | 'nationShock' | 'nationMatch' | 'nationCoachIn' | 'nationCoachOut' | 'tournament' | 'qualified'
   | 'press' | 'pressBold' | 'tips' | 'spotted' | 'homecoming'
   | 'playerWord' | 'playerUpset' | 'playerBrave' | 'coachFarewell';
@@ -465,6 +465,25 @@ const VOICES: Readonly<Record<FanStory, Partial<Record<Side, readonly Line[]>>>>
       ['happy', 'Derbies are what this sport is about.'],
     ],
   },
+  derbyPreview: {
+    club: [
+      ['delighted', 'Derby week. Nothing else matters. See you all at the arena.'],
+      ['happy', 'Been waiting for this one since the fixtures came out. Come on!'],
+      ['worried', 'Please, not another derby defeat. I cannot take the jokes at work again.'],
+      ['happy', 'Get the flags ready. Loudest night of the season.'],
+      ['neutral', 'Form goes out of the window in a derby. Anything can happen.'],
+    ],
+    other: [
+      ['angry', 'They will not know what hit them. {o} owns this fixture.'],
+      ['happy', 'Our turn this time. Feeling good about this one.'],
+      ['worried', 'Bit nervous, to be honest. They always raise their game against us.'],
+      ['delighted', 'Tickets bought. Voice ready. Bring on {c}!'],
+    ],
+    neutral: [
+      ['neutral', 'Best fixture of the weekend, no contest.'],
+      ['happy', 'Forget the table. This one is about pride.'],
+    ],
+  },
   nationTitle: {
     nation: [
       ['delighted', 'CHAMPIONS! So proud of this team!'],
@@ -552,7 +571,7 @@ const VOICES: Readonly<Record<FanStory, Partial<Record<Side, readonly Line[]>>>>
 /** How many comments a story draws. */
 const COMMENTS: Readonly<Record<FanStory, number>> = {
   rumour: 4, signing: 5, extension: 3, sacked: 4, appointed: 4, injury: 3, shock: 5, top: 4, retiring: 4, retired: 4,
-  playerAward: 3, coachAward: 3, title: 6, match: 5, derby: 6,
+  playerAward: 3, coachAward: 3, title: 6, match: 5, derby: 6, derbyPreview: 5,
   nationTitle: 6, nationShock: 4, nationMatch: 5, nationCoachIn: 3, nationCoachOut: 3, tournament: 4, qualified: 4,
   press: 3, pressBold: 5, tips: 3, spotted: 4, homecoming: 4,
   playerWord: 3, playerUpset: 4, playerBrave: 4, coachFarewell: 3,

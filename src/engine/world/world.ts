@@ -10,6 +10,8 @@
 import type { DeadlinePlan } from './deadline.ts';
 import type { MoveGrievance, MovePromise } from './blockedMoves.ts';
 import type { MindGame } from './mindGames.ts';
+import type { ClubEventsState } from './clubEvents.ts';
+import type { RelationsState } from './relationships.ts';
 import type { Challenge } from './challenges.ts';
 import type { Draft } from './createClub.ts';
 import type { PreContract } from './agents.ts';
@@ -47,6 +49,9 @@ import type { MonthAward } from './monthAwards.ts';
 import type { CompetitionReview, DreamPick } from './competitionReview.ts';
 import type { MatchReviewNote } from './postMatchReview.ts';
 import type { Accolade, AwardsNight } from './accolades.ts';
+import type { AwardsCeremony } from './awardsCeremony.ts';
+import type { LegacySeason } from './legacy.ts';
+import type { SeasonPreview } from './seasonPreview.ts';
 import type { StaffApproach } from './staffMarket.ts';
 import type { StaffTalks } from './staffDeals.ts';
 import type { MatchReport } from './matchReports.ts';
@@ -490,6 +495,8 @@ export interface GameMessage {
   teamOfSeason?: { title: string; competitionId?: number; season: number; picks: DreamPick[] };
   /** The season's awards, a league's or the world's — see accolades.ts. */
   awardsNight?: AwardsNight;
+  /** The papers' preview of the manager's league as it begins — see seasonPreview.ts. */
+  seasonPreview?: SeasonPreview;
   /** The monthly staff meeting it reports — see staffMeeting.ts. */
   meetingId?: number;
   /** The morning of deadline day: opens the deadline-day screen. */
@@ -500,6 +507,8 @@ export interface GameMessage {
    *  tabs existed still load — {@link messageCategory} derives it from the
    *  older fields when absent. */
   category?: MessageCategory;
+  /** A club-life event asking for the manager's decision — see clubEvents.ts: the inbox offers the answers. */
+  clubEventId?: number;
   /** Whether the manager has opened this message yet. Absent means unread. */
   read?: boolean;
 }
@@ -760,6 +769,12 @@ export interface World {
   coachedSides?: boolean;
   /** Every individual award ever given — the players and coaches of the year, the teams of the season. */
   accolades?: Accolade[];
+  /** The last awards night of the manager's league and club, for its ceremony — see awardsCeremony.ts. */
+  awardsCeremony?: AwardsCeremony;
+  /** The manager's seasons as each ended — see legacy.ts. Absent on saves from before it was kept. */
+  legacySeasons?: LegacySeason[];
+  /** The season whose preview the manager has had — see seasonPreview.ts. */
+  previewSeason?: number;
   /** Staff who have stopped listening to the manager's offers for now, by staff id: offers turned down, and until when. */
   staffTalks?: Record<number, { tries: number; until: number }>;
   /** Other clubs' approaches for the manager's staff — see staffDeals.ts. */
@@ -812,6 +827,8 @@ export interface World {
   clubSpells?: Map<number, number[]>;
   /** The box score of every match of the manager's club, by fixture id — see matchReports.ts. */
   matchReports?: Map<number, MatchReport>;
+  /** The highlight reel of the manager's club's matches, by fixture id: this season's and every final — see matchReels.ts. */
+  matchReels?: Map<number, import('./matchReels.ts').KeptReel>;
   /** What the press remember: the questions asked lately, and what the manager said — see pressRoom.ts. */
   press?: PressMemory;
   /** Every setter–hitter pair's understanding, 0-1, by chemKey — see chemistry.ts. */
@@ -824,6 +841,10 @@ export interface World {
   edited?: boolean;
   /** Rival coaches' words before big matches, and the manager's replies — see mindGames.ts. */
   mindGames?: MindGame[];
+  /** What has happened between players, and what the room's bonds have already done — see relationships.ts. */
+  relations?: RelationsState;
+  /** Club-life events put to the manager, and his answers — see clubEvents.ts. */
+  clubEvents?: ClubEventsState;
   /** The challenge the career was begun with, if any — see challenges.ts. */
   challenge?: Challenge;
   /** A fantasy draft of a league's players, as a created club's career begins — see createClub.ts. */
@@ -834,6 +855,8 @@ export interface World {
   uniquePlayers?: Record<string, number>;
   /** Built from a local real-data file: players with no photo are drawn, not given a stock one. */
   realData?: boolean;
+  /** A real-data world: each real club's place in its real table when the world was built, by club id. */
+  realTable?: Record<number, number>;
   /** A real-data world's photos, by permanent player id: files the dev server serves (see realWorld.ts). */
   realPhotos?: Record<number, string>;
   /** A real-data world's careers before the save, by permanent player id: [year the season began, club name]. */
@@ -888,8 +911,16 @@ export interface World {
   contractExtras?: Map<number, ContractExtras>;
   /** Each country's classic rivalry, between its two leading clubs — see rivals.ts. */
   classics?: Array<[number, number]>;
+  /** Past meetings of rivals and of the manager's club, by pair ("3-17"): [season, day, home, homeSets, awaySets, competition] — see rivals.ts. */
+  meetings?: Record<string, Array<[number, number, number, number, number, number]>>;
   /** The matches in each player's legs, ebbing day by day — see fatigue.ts. */
   matchLoad?: Map<number, number>;
+  /** The day each player last played a match, a reserve match included, for his match fitness: see congestion.ts. */
+  lastMatchDay?: Map<number, number>;
+  /** Clubs' reserve squads and their reserve matches: see reserves.ts. */
+  reserves?: import('./reserves.ts').ReserveState;
+  /** The schedule warnings already given: the weeks the fitness coach spoke up, the players the assistant flagged. See congestion.ts. */
+  loadWarnings?: { weeks: number[]; flagged: Record<number, number> };
   /** Veterans mentoring young players — see mentoring.ts. */
   mentorships?: Mentorship[];
   /** The manager's injured players and how each is treated; those rushed back still at risk — see treatment.ts. */

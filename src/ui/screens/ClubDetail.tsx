@@ -1,5 +1,7 @@
 import { useState, type JSX, type ReactNode } from 'react';
 import { fansOf } from '../../engine/world/supporters.ts';
+import { fanMoodOf, fanMoodWord } from '../../engine/world/fanMood.ts';
+import { headToHead, rivalryInfo } from '../../engine/world/rivals.ts';
 import { compareTableRows, type Club } from '../../engine/model/club.ts';
 import { POSITIONS, type Position } from '../../engine/model/positions.ts';
 import { StaffRole } from '../../engine/model/staff.ts';
@@ -181,12 +183,16 @@ function AboutCard({ club }: { club: Club }): JSX.Element {
       <KV k="Reputation">{reputationWord(club.reputation)}</KV>
       <KV k="Arena"><span className="ov-ellipsis" title={club.arenaName}>{club.arenaName}</span></KV>
       <KV k="Capacity">{club.arenaCapacity.toLocaleString()}</KV>
-      <KV k="Supporters">{fansOf(club).toLocaleString('en-GB')}</KV>
+      <KV k="Supporters">{fansOf(club).toLocaleString('en-GB')} · {fanMoodWord(fanMoodOf(club))}</KV>
+      {g.club !== null && g.club.id !== club.id && headToHead(world, g.club.id, club.id).played > 0 && (() => {
+        const h = headToHead(world, g.club.id, club.id);
+        return <KV k="Against you">You won {h.wins} of {h.played}</KV>;
+      })()}
       {g.rivalsOf(club.id).length > 0 && (
         <KV k="Rivals">
           <span className="ov-rivals">
             {g.rivalsOf(club.id).slice(0, 3).map((r) => (
-              <span key={r.clubId} title={r.kind === 'derby' ? 'City derby' : 'The classic'}><ClubLink id={r.clubId} short /></span>
+              <span key={r.clubId} title={rivalryInfo(world, club.id, r.clubId)?.title.replace(/^the /, 'The ') ?? ''}><ClubLink id={r.clubId} short /></span>
             ))}
           </span>
         </KV>

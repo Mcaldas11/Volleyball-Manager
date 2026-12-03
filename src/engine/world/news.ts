@@ -17,6 +17,7 @@
  */
 
 import { rivalryName } from './rivals.ts';
+import { derbyPreviews } from './derbies.ts';
 import { Rng } from '../core/rng.ts';
 import { compareTableRows, type Club } from '../model/club.ts';
 import { INJURY_NAMES, PlayerFlag } from '../model/players.ts';
@@ -624,5 +625,7 @@ export function newsDay(world: World, todays: readonly Fixture[]): void {
   // Rumours through the season, once a week.
   if (d >= 40 && d < 330 && world.day % 7 === 5) rumours(world);
   if (MONTH_STARTS.includes(d)) monthlyAwards(world);
+  // Derby week: the previews.
+  derbyPreviews(world);
 }
 

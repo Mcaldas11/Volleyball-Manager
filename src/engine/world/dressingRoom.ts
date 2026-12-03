@@ -27,6 +27,7 @@ import { hasTrait, Trait } from '../model/traits.ts';
 import { spellsOf } from './clubHistory.ts';
 import { postMessage } from './inbox.ts';
 import { NATIONS } from './nations.ts';
+import { friendsFeelDeparture } from './relationships.ts';
 import type { World } from './world.ts';
 
 export type RoomTier = 'leader' | 'influential' | 'other';
@@ -243,6 +244,8 @@ export function dressingRoomWeek(world: World): void {
  * the captain most of all — and the manager hears, if it is his.
  */
 export function noteDeparture(world: World, club: Club, p: number): void {
+  // His friends feel it, whoever he was.
+  friendsFeelDeparture(world, club, p);
   const room = dressingRoom(world, club);
   if (club.viceCaptain === p) club.viceCaptain = undefined;
   const leader = room.members.find((m) => m.p === p && m.tier === 'leader');

@@ -1,5 +1,7 @@
 import type { JSX } from 'react';
 import { rivalryName } from '../../engine/world/rivals.ts';
+import { matchAttendance } from '../../engine/world/arena.ts';
+import { fanMoodOf, fanMoodWord } from '../../engine/world/fanMood.ts';
 import { ATTR_LABELS, type AttributeName } from '../../engine/model/attributes.ts';
 import { compareTableRows } from '../../engine/model/club.ts';
 import { Position, POSITION_NAMES } from '../../engine/model/positions.ts';
@@ -8,7 +10,7 @@ import { competitionPlayerLines, seasonTotals } from '../../engine/world/records
 import { matchSquadPlayers } from '../../engine/world/under21.ts';
 import { NATIONS } from '../../engine/world/nations.ts';
 import {
-  attrClass, ClubCrest, money, Paged, PlayerFace, StarMeter,
+  attrClass, ClubCrest, formatInt, money, Paged, PlayerFace, StarMeter,
 } from '../components.tsx';
 import { Icon, type IconName } from '../icons.tsx';
 import { formatDate, useGame, type ScreenId } from '../state.ts';
@@ -178,6 +180,8 @@ function NowManaging(): JSX.Element {
   const days = next.day - world.day;
   const date = g.calendarDate(next.day);
   const shortDate = date === null ? '' : formatDate(date, 'weekdayDayMonth');
+  // The crowd expected, at home.
+  const crowd = isHome && !next.neutralVenue ? matchAttendance(world, next) : null;
 
   return (
     <section className="hm-banner portal-match" style={backdrop}>
@@ -199,6 +203,7 @@ function NowManaging(): JSX.Element {
           {comp?.name ?? ''} · {today ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`}
           {rivalryName(world, next) !== null && <span className="hm-derby">{rivalryName(world, next)!.replace(/^the/, 'The')}</span>}
           {g.transferWindowStatus().open && g.transferWindowStatus().untilDay === world.day && <span className="hm-derby hm-deadline">Deadline day</span>}
+          {isHome && crowd !== null && <span className="hm-crowd">Expected crowd <b>{formatInt(crowd.crowd)}</b> of {formatInt(crowd.seats)}</span>}
         </div>
       </div>
       <div className="hm-banner-side">
@@ -212,6 +217,9 @@ function NowManaging(): JSX.Element {
           </span>
           <button className="hm-link" onClick={() => g.go('calendar')}>Calendar <Icon name="arrowRight" size={14} /></button>
         </div>
+        <button className={`hm-chip hm-fans mood-${fanMoodWord(fanMoodOf(club)).toLowerCase()}`} title={`How the supporters feel: ${Math.round(fanMoodOf(club))} of 100`} onClick={() => g.go('arena')}>
+          Supporters <b>{fanMoodWord(fanMoodOf(club))}</b>
+        </button>
         {!today && (
           <button className="primary portal-prepare" onClick={() => g.go('lineup')}>Prepare match <Icon name="arrowRight" size={16} /></button>
         )}

@@ -202,13 +202,20 @@ export function playHit(hard: boolean, pose?: string): void {
   }
 }
 
+/** How loud tonight's crowd is: a full, happy arena 1 or a touch more, a half-empty, sullen one well under. */
+let crowdLevel = 1;
+
+export function setCrowdLevel(level: number): void {
+  crowdLevel = Math.max(0.3, Math.min(1.2, level));
+}
+
 /** The crowd for a point: a swell of applause, louder for the home side's — a different stretch of it each time. */
 export function playCrowd(loud: number, point?: PointCue): void {
   if (point !== undefined) window.__vmEvents?.emit?.('match:point', point);
-  if (window.__vmMatchAudio?.crowd?.(loud, point) === true) return;
+  if (window.__vmMatchAudio?.crowd?.(Math.min(1, loud * crowdLevel), point) === true) return;
   const a = audio();
   if (a === null) return;
-  const level = Math.max(0, Math.min(1, loud));
+  const level = Math.max(0, Math.min(1, loud * crowdLevel));
   const clip = recordings.get('crowd');
   const length = 1.6 + 0.8 * level;
   if (clip !== undefined && play(a, 'crowd', 0.08 + 0.26 * level, between(0.96, 1.04), between(0, Math.max(0, clip.duration - length - 0.1)), length)) return;

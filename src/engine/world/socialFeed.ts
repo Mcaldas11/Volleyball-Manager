@@ -5,7 +5,8 @@
  * the news, the fixtures — and seeded by it, so it reads the same every time and costs nothing.
  */
 
-import { fanComments, type FanComment } from './fans.ts';
+import { fanComments, fanName, type FanComment } from './fans.ts';
+import { supportersGroup } from './fanMood.ts';
 import type { NewsItem } from './news.ts';
 import { hash01 } from './offerStance.ts';
 import type { World } from './world.ts';
@@ -13,7 +14,7 @@ import type { World } from './world.ts';
 export interface SocialPost {
   key: string;
   day: number;
-  kind: 'press' | 'club' | 'player';
+  kind: 'press' | 'club' | 'player' | 'fans';
   author: string;
   handle: string;
   /** The club, or the player, it is from or about. */
@@ -100,6 +101,15 @@ export function socialFeed(world: World, filter: 'all' | 'club' = 'all'): Social
         key: `p${f.id}`, day: f.day, kind: 'player', author: store.fullName(speaker), handle: `@${tag(store.fullName(speaker))}`,
         clubId, p: speaker, text: lines[Math.floor(hash01(f.id, 10) * lines.length)],
         likes: count(f.id, 11, 1500), reposts: count(f.id, 12, 90), replies: [],
+      });
+    }
+    // The supporters' group has its say on what moved them.
+    const groupTag = `@${tag(fanName(club))}trust`;
+    for (const e of club.fanLog ?? []) {
+      if (e.post === undefined || e.day < from) continue;
+      posts.push({
+        key: `f${e.day}-${tag(e.text).slice(0, 12)}`, day: e.day, kind: 'fans', author: supportersGroup(club), handle: groupTag, clubId,
+        text: e.post, likes: count(e.day, 17, e.delta > 0 ? 700 : 950), reposts: count(e.day, 18, 120), replies: [],
       });
     }
     // A new signing says hello.
