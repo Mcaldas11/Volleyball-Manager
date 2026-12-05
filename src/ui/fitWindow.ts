@@ -12,6 +12,44 @@
 
 import { fittingScale, setScale } from './preferences.ts';
 
+/** The shorter side of a phone's screen, CSS px, at most: a small tablet's is 600 or more. */
+export const PHONE_MAX = 540;
+
+/** The narrowest the screens are laid out for: a touch screen narrower than this is drawn at it, shrunk to fit. */
+export const TOUCH_LAYOUT_W = 1100;
+
+/** A phone or a tablet: a touch screen, no mouse. */
+function touchScreen(): boolean {
+  return window.matchMedia?.('(pointer: coarse)').matches === true && window.matchMedia?.('(any-pointer: fine)').matches !== true;
+}
+
+/** Whether this is a phone (by its screen, not the window the page is drawn at), and held upright. */
+function phoneScreen(): { phone: boolean; upright: boolean } {
+  const s = window.screen;
+  const phone = touchScreen() && Math.min(s.width, s.height) <= PHONE_MAX;
+  return { phone, upright: phone && window.matchMedia?.('(orientation: portrait)').matches === true };
+}
+
+/**
+ * On a touch screen narrower than the screens are laid out for, the page is drawn that wide and
+ * the browser shrinks it to the screen: a phone on its side or a tablet held upright shows every
+ * screen whole, as on a computer. A phone held upright is asked to turn (mobile.css), at its own width.
+ */
+function fitTouchViewport(): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta === null) return;
+  const s = window.screen;
+  const landscape = window.matchMedia?.('(orientation: landscape)').matches === true;
+  const across = landscape ? Math.max(s.width, s.height) : Math.min(s.width, s.height);
+  const { phone, upright } = phoneScreen();
+  const content = touchScreen() && !upright && across < TOUCH_LAYOUT_W
+    ? `width=${TOUCH_LAYOUT_W}, viewport-fit=cover`
+    : 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+  if (meta.content !== content) meta.content = content;
+  document.documentElement.classList.toggle('phone', phone);
+  document.documentElement.classList.toggle('phone-portrait', upright);
+}
+
 /** The window's visible height, CSS px. */
 export function visibleHeight(): number {
   const de = document.documentElement;
@@ -41,12 +79,14 @@ export function visibleHeight(): number {
 export function watchWindowFit(): void {
   let last = '';
   const fit = (): void => {
+    // A phone: laid out for it held sideways (mobile.css), and asked to be turned when held upright.
+    fitTouchViewport();
     // Drawn larger (see preferences.ts) — as far as the window has room — the page has that much
     // less height to fill.
     const seen = visibleHeight();
     const z = fittingScale(window.innerWidth, seen);
     const h = Math.round(seen / z);
-    const key = `${h}:${z}`;
+    const key = `${h}:${z}:${window.innerWidth}`;
     if (key === last) return;
     last = key;
     setScale(z);

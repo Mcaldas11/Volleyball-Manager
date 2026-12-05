@@ -172,6 +172,13 @@ export function App(): JSX.Element {
       <MatchReportWindow />
       {g.prefs.showFps && <FpsCounter />}
       {splash && <Splash onDone={() => setSplash(false)} />}
+      {/* A phone held upright: the game is laid out for it on its side (mobile.css). */}
+      <div className="rotate-hint" role="status">
+        <img src={logo} alt="" />
+        <span className="rotate-phone" aria-hidden="true" />
+        <strong>Turn your phone sideways</strong>
+        <span>Volleyball Manager is played in landscape.</span>
+      </div>
     </>
   );
 }
@@ -199,6 +206,9 @@ function GameShell(): JSX.Element {
   // Once the ball is in play, the match is the whole window: no menus over it.
   const inPlay = g.matchday?.stage === 'live';
   const contentClass = live ? ' content-live' : ' content-fill';
+  // A new screen starts at its top: where a phone scrolls the content, the last one's place means nothing here.
+  const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { if (mainRef.current !== null) mainRef.current.scrollTop = 0; }, [key]);
   // In the women's game the screens speak of the players as women — not of the
   // coaches, the staff, the owner or the manager's own career: those keep theirs.
   const onAProfile = g.selectedPlayer !== null || g.selectedClub !== null || g.selectedReview !== null || g.selectedCompetition !== null ||
@@ -210,7 +220,7 @@ function GameShell(): JSX.Element {
     <div className={`app vm-shell vm-topnav${live ? ' vm-match-live' : ''}${inPlay ? ' vm-match-play' : ''}`} style={club !== null ? clubThemeStyle(club) : undefined}>
       <div className="main-col">
         {!inPlay && <Header />}
-        <main className={`content${contentClass}`} data-pronouns={keepPronouns ? 'keep' : undefined}>
+        <main ref={mainRef} className={`content${contentClass}`} data-pronouns={keepPronouns ? 'keep' : undefined}>
           <div key={key} className="view-fade">
             {g.matchday !== null
               ? <MatchdayScreen />
@@ -596,6 +606,41 @@ function PrimaryNav({ disabled }: { disabled: boolean }): JSX.Element {
   );
 }
 
+/** On a phone, the top bar's menus in one panel: every section, its screens beneath it. */
+function NavDrawer({ onClose }: { onClose: () => void }): JSX.Element {
+  const g = useGame();
+  const unread = g.unreadMessages().length;
+  const go = (id: ScreenId): void => { onClose(); g.go(id); };
+  return (
+    <div className="vm-drawer-scrim" onClick={onClose}>
+      <nav className="vm-drawer" aria-label="Main navigation" onClick={(e) => e.stopPropagation()}>
+        <div className="vm-drawer-head">
+          <span>Menu</span>
+          <button className="vm-tool" aria-label="Close menu" onClick={onClose}><Icon name="close" size={18} /></button>
+        </div>
+        <div className="vm-drawer-body">
+          {ALL_SECTIONS.map((s) => {
+            const tabs = availableTabs(s, g.club !== null, g.nationalView());
+            if (tabs.length === 0) return null;
+            return (
+              <section key={s.id} className="vm-drawer-section">
+                <h4><Icon name={s.icon} size={14} /> {s.label}</h4>
+                <div className="vm-drawer-tabs">
+                  {tabs.map(([id, label]) => (
+                    <button key={id} className={g.screen === id ? 'on' : ''} onClick={() => go(id)}>
+                      {label}{id === 'inbox' && unread > 0 && <b>{unread}</b>}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
 function Header(): JSX.Element {
   const g = useGame();
   const world = g.world!;
@@ -615,10 +660,14 @@ function Header(): JSX.Element {
   useEffect(() => { if (searching) searchRef.current?.querySelector('input')?.focus(); }, [searching, searchRef]);
   const tacticScreen = ['lineup', 'tactics', 'rotations'].includes(g.screen);
   const barRef = useFitTopBar();
+  const [drawer, setDrawer] = useState(false);
 
   return (
     <header className="hdr">
       <div className="hdr-top vm-topbar" ref={barRef}>
+        <button className="vm-tool vm-menu-btn" aria-label="Menu" title="Menu" disabled={takeover} onClick={() => setDrawer(true)}>
+          <Icon name="menu" size={20} />
+        </button>
         <button className="vm-brand" onClick={() => g.go('home')} disabled={takeover} title="Portal" aria-label="Portal">
           <img src={logo} alt="" />
           <span translate="no">Volleyball<small>Manager</small></span>
@@ -675,6 +724,7 @@ function Header(): JSX.Element {
 
         <ContinueButton />
       </div>
+      {drawer && !takeover && <NavDrawer onClose={() => setDrawer(false)} />}
 
       <div className="hdr-tabs-row vm-subbar">
         <div className="vm-history">
