@@ -171,7 +171,12 @@ test('a woman, player or coach, every hairstyle, on the same skeleton, feet on t
       woman.pose({ x: 0, y: 0, lift: 0, yaw: 0, scale: 1, alpha: 1, rig });
       woman.root.updateMatrixWorld(true);
       const want = jointPositions(rig);
-      assert.ok(woman.joints.right.hand.localToWorld(new Vector3(0, 0, -BONES.hand)).distanceTo(new Vector3(...want.hands[1])) < 1e-6);
+      // A coach stands at her own height: the same skeleton, scaled from the floor, the shoulders
+      // as broad as her frame, so the hands land within a centimetre of the rig's.
+      const stature = look.details?.stature ?? 1;
+      const hand = new Vector3(...want.hands[1]).multiplyScalar(stature);
+      const off = woman.joints.right.hand.localToWorld(new Vector3(0, 0, -BONES.hand)).distanceTo(hand);
+      assert.ok(off < (look.details ? 0.01 : 1e-6), `hand ${off.toFixed(5)} off`);
     }
     tPose({ root: woman.root, joints: woman.joints });
     woman.root.updateMatrixWorld(true);
@@ -186,8 +191,12 @@ test('a woman, player or coach, every hairstyle, on the same skeleton, feet on t
   // A woman's never has a beard, whatever the look asks.
   const faceColours = (look: Look): number[] =>
     Array.from(((new CourtPlayer(look).joints.head.children[0] as Mesh).geometry.getAttribute('color').array as Float32Array));
-  assert.deepEqual(faceColours({ ...looks[3], beard: 2 }), faceColours({ ...looks[3], beard: 0 }));
-  assert.notDeepEqual(faceColours({ ...looks[3], women: false, beard: 2 }), faceColours({ ...looks[3], women: false, beard: 0 }));
+  // A coach's beard is in the details, with all its styles.
+  const bearded = (look: Look, beard: 0 | 2, women: boolean): Look => ({ ...look, women, beard, details: { ...look.details, beard } });
+  assert.deepEqual(faceColours(bearded(looks[3], 2, true)), faceColours(bearded(looks[3], 0, true)));
+  assert.notDeepEqual(faceColours(bearded(looks[3], 2, false)), faceColours(bearded(looks[3], 0, false)));
+  assert.deepEqual(faceColours({ ...looks[0], beard: 2 }), faceColours({ ...looks[0], beard: 0 }));
+  assert.notDeepEqual(faceColours({ ...looks[0], women: false, beard: 2 }), faceColours({ ...looks[0], women: false, beard: 0 }));
 });
 
 test('tPose puts a posed body back', () => {

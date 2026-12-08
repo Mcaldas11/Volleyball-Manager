@@ -99,11 +99,82 @@ export interface VolleyballPlayer {
  * run to the wrist, the shirt under a jacket, the tie. Trousers with them, and smart shoes.
  */
 export interface Outfit {
-  kind: 'jacket' | 'shirt' | 'zip' | 'polo';
+  kind: OutfitKind;
   longSleeves: boolean;
   shirt: string;
   tie: string | null;
+  /** Shorts instead of trousers. */
+  shorts?: boolean;
+  /** Trainers instead of smart shoes. */
+  trainers?: boolean;
 }
+
+/** A coach's top: a jacket, a shirt, a tracksuit's zipped top, a polo, a T-shirt, a jumper over a shirt, a hoodie, the playing kit. */
+export type OutfitKind = 'jacket' | 'shirt' | 'zip' | 'polo' | 'tee' | 'jumper' | 'hoodie' | 'jersey';
+
+/**
+ * Everything else a coach can be made to look like (the look editor's): his build — height, how
+ * heavy, how broad — the shape of his face and its features, his facial hair, and what he has on
+ * besides his clothes. Every number is 1 (or 0) for the body as everyone else has it.
+ */
+export interface CoachDetails {
+  /** Height against the usual 1.82 m. */
+  stature: number;
+  /** Thicker all round — weight for height. */
+  girth: number;
+  /** How far the belly stands out, m. */
+  belly: number;
+  /** Breadth across the shoulders, and the arms' muscle. */
+  shoulders: number;
+  muscle: number;
+  /** The face: its width, the jaw's width (an offset), the chin's length (an offset), how square. */
+  faceWidth: number;
+  jaw: number;
+  chin: number;
+  square: number;
+  eyeSize: number;
+  eyeSpacing: number;
+  /** 0 natural, 1 straight, 2 arched, 3 thick, 4 thin, 5 bushy. */
+  brows: number;
+  browColour: string | null;
+  noseWidth: number;
+  noseLength: number;
+  noseBridge: number;
+  mouthWidth: number;
+  lips: number;
+  earSize: number;
+  earsOut: number;
+  /** 0 none, 1 stubble, 2 full, 3 goatee, 4 chin strap, 5 short boxed, 6 long. */
+  beard: number;
+  /** 0 none, 1 classic, 2 pencil, 3 handlebar, 4 horseshoe. */
+  moustache: number;
+  /** Null: the hair's colour. */
+  facialHair: string | null;
+  /** 0 none, 1 thin, 2 thick, 3 round, 4 sunglasses. */
+  glasses: number;
+  glassesColour: string;
+  /** Each in this colour, or null for none. */
+  cap: string | null;
+  capTrim: string;
+  watch: string | null;
+  lanyard: string | null;
+  scarf: string | null;
+  scarfStripe: string;
+  whistle: boolean;
+  clipboard: boolean;
+  shorts: boolean;
+  trainers: boolean;
+}
+
+/** As everyone else is: no change to the body, nothing on. */
+export const PLAIN: CoachDetails = {
+  stature: 1, girth: 1, belly: 0, shoulders: 1, muscle: 1,
+  faceWidth: 1, jaw: 0, chin: 0, square: 0, eyeSize: 1, eyeSpacing: 1, brows: 0, browColour: null,
+  noseWidth: 1, noseLength: 1, noseBridge: 1, mouthWidth: 1, lips: 1, earSize: 1, earsOut: 1,
+  beard: 0, moustache: 0, facialHair: null, glasses: 0, glassesColour: '#1b1d22',
+  cap: null, capTrim: '#f2f3f5', watch: null, lanyard: null, scarf: null, scarfStripe: '#f2f3f5',
+  whistle: false, clipboard: false, shorts: false, trainers: false,
+};
 
 /** How far each leg is turned out in the T-pose, rad. */
 export const LEG_SPREAD = 0.075;
@@ -233,6 +304,12 @@ function bump(t: number, a: number, b: number): number {
   const hi = Math.max(a, b);
   if (t <= lo || t >= hi) return 0;
   return Math.sin(((t - lo) / (hi - lo)) * Math.PI);
+}
+
+/** 0 below `a`, 1 above `b`, eased between. */
+function smooth(t: number, a: number, b: number): number {
+  const x = Math.max(0, Math.min(1, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
 }
 
 /** How far round from straight ahead an angle is, 0 to π. */
@@ -444,6 +521,40 @@ function rect(u0: number, v0: number, u1: number, v1: number): Array<[number, nu
   return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
 }
 
+/** A box about `c`, `h` its half-sizes. */
+function box(out: Facets, c: Vector3, h: Vector3, colour: string, m: Matrix4 = IDENTITY, vary = 0.03): void {
+  for (let axis = 0; axis < 3; axis++) {
+    for (const sign of [1, -1]) {
+      const u = (axis + 1) % 3;
+      const v = (axis + 2) % 3;
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+        const k = [0, 0, 0];
+        k[axis] = sign;
+        k[u] = a;
+        k[v] = b;
+        return new Vector3(c.x + k[0] * h.x, c.y + k[1] * h.y, c.z + k[2] * h.z).applyMatrix4(m);
+      });
+      const o = new Vector3().setComponent(axis, sign).transformDirection(m);
+      out.tri(pts[0], pts[1], pts[2], colour, vary, o);
+      out.tri(pts[0], pts[2], pts[3], colour, vary, o);
+    }
+  }
+}
+
+/** A strip between two rows of points, as both its faces a hair apart — a cap's brim, seen from above and below. */
+function strip(out: Facets, inner: readonly Vector3[], outer: readonly Vector3[], colour: string, under: string, up: Vector3): void {
+  const down = up.clone().negate();
+  const lift = up.clone().multiplyScalar(0.0015);
+  const hi = (p: Vector3): Vector3 => p.clone().add(lift);
+  for (let i = 0; i + 1 < inner.length; i++) {
+    const [a, b, c, d] = [inner[i], inner[i + 1], outer[i + 1], outer[i]];
+    out.tri(hi(a), hi(b), hi(c), colour, 0.03, up);
+    out.tri(hi(a), hi(c), hi(d), colour, 0.03, up);
+    out.tri(a, b, c, under, 0.03, down);
+    out.tri(a, c, d, under, 0.03, down);
+  }
+}
+
 // ---- The torso -----------------------------------------------------------------------
 
 /** The shirt, from the hem — turned in to meet the shorts — up to the neckline, turned in to meet the neck. */
@@ -555,9 +666,14 @@ const COLLAR: Surface = {
 
 /** A coach's top on the same torso: no number, no panels — a collar, and its front. */
 function buildTop(out: Facets, s: Shapes, c: PlayerColours, o: Outfit): void {
+  // The playing kit: the players' own shirt, with no number.
+  if (o.kind === 'jersey') {
+    buildTorso(out, s, c, 0);
+    return;
+  }
   const top = c.shirt;
-  // A jacket shows the shirt's collar; a polo's is in the second colour.
-  const collar = o.kind === 'jacket' ? o.shirt : o.kind === 'polo' ? c.trim : top;
+  // A jacket or a jumper shows the shirt's collar; a polo's is in the second colour.
+  const collar = o.kind === 'jacket' || o.kind === 'jumper' ? o.shirt : o.kind === 'polo' ? c.trim : top;
   const last = s.shirt.rings.length - 2;
   // A shirt or a polo tucked into the trousers, belted: below the belt the hips are the trousers'.
   const tucked = o.kind === 'shirt' || o.kind === 'polo';
@@ -617,6 +733,24 @@ function buildTop(out: Facets, s: Shapes, c: PlayerColours, o: Outfit): void {
       print(out, rect(-0.0032, -0.122, 0.0032, 0.56), front(0.0042), lightness(top) > 0.45 ? '#2a2f38' : '#d9dde3', IDENTITY, 2, 0);
       print(out, rect(-0.006, 0.51, 0.006, 0.536), front(0.005), '#c0c4cc', IDENTITY, 0, 0);
       break;
+    case 'tee':
+      // A small badge over the heart, in the second colour.
+      print(out, rect(-0.122, 0.402, -0.09, 0.428), front(0.0038), c.trim, IDENTITY, 1, 0);
+      break;
+    case 'jumper':
+      // Ribbed at the hem, and a knot of the tie in the shirt's collar.
+      band(out, s.shirt, 0, TAU, () => -0.128, () => -0.09, shade(top, 0.84), 32, 1, 0.003);
+      if (o.tie !== null) print(out, [[-0.011, 0.568], [0.011, 0.568], [0.007, 0.55], [-0.007, 0.55]], front(0.0062), o.tie, IDENTITY, 1, 0.02);
+      break;
+    case 'hoodie': {
+      // The hood bunched behind the neck, the drawstrings down the front, the pocket across the belly, a ribbed hem.
+      blob(out, 0, -0.07, 0.548, 0.112, 0.05, 0.058, shade(top, 0.9), 12, 5);
+      blob(out, 0, -0.04, 0.578, 0.085, 0.03, 0.03, shade(top, 0.82), 10, 4);
+      for (const side of [1, -1]) print(out, rect(side * 0.026 - 0.003, 0.4, side * 0.026 + 0.003, 0.548), front(0.0045), '#e6e9ee', IDENTITY, 1, 0);
+      print(out, [[-0.13, -0.06], [0.13, -0.06], [0.095, 0.09], [-0.095, 0.09]], front(0.0035), shade(top, 0.88), IDENTITY, 2, 0.02);
+      band(out, s.shirt, 0, TAU, () => -0.128, () => -0.1, shade(top, 0.84), 32, 1, 0.003);
+      break;
+    }
     default:
       // A polo's placket, and its two buttons.
       print(out, rect(-0.016, 0.468, 0.016, 0.55), front(0.0035), shade(top, 0.9), IDENTITY, 1, 0);
@@ -765,10 +899,16 @@ function trouserLines(out: Facets, leg: Surface, c: PlayerColours, o: Outfit, m:
   const rings = leg.rings;
   const [from, to] = [rings[0].z, rings[rings.length - 1].z + 0.004];
   if (o.kind === 'zip') band(out, leg, -0.1, 0.1, () => to, () => from, c.trim, 2, 6, 0.003, m);
-  else if (o.kind !== 'polo') band(out, leg, Math.PI / 2 - 0.025, Math.PI / 2 + 0.025, () => to, () => from, shade(c.shorts, 1.3), 1, 6, 0.0025, m);
+  else if (o.kind === 'jacket' || o.kind === 'shirt' || o.kind === 'jumper') band(out, leg, Math.PI / 2 - 0.025, Math.PI / 2 + 0.025, () => to, () => from, shade(c.shorts, 1.3), 1, 6, 0.0025, m);
 }
 
 function buildThigh(out: Facets, s: Shapes, c: PlayerColours, m: Matrix4, left: boolean, o?: Outfit): void {
+  if (o?.shorts === true) {
+    // A coach's shorts: plain, the thigh bare below them.
+    loft(out, { ...s.shortsLeg, around: 12, colour: c.shorts, vary: 0.045 }, m);
+    loft(out, { ...s.thigh, around: 10, colour: c.skin, vary: 0.04, end: 0.01 }, m);
+    return;
+  }
   if (o !== undefined) {
     loft(out, { ...s.trouserThigh, around: 12, colour: c.shorts, vary: 0.04 }, m);
     trouserLines(out, s.trouserThigh, c, o, m);
@@ -786,6 +926,11 @@ function buildThigh(out: Facets, s: Shapes, c: PlayerColours, m: Matrix4, left: 
 }
 
 function buildShin(out: Facets, s: Shapes, c: PlayerColours, m: Matrix4, o?: Outfit): void {
+  if (o?.shorts === true) {
+    loft(out, { ...s.pad, around: 12, colour: c.skin, vary: 0.04 }, m);
+    loft(out, { ...s.shin, around: 10, colour: (i) => (i >= SOCK_BAND ? c.socks : c.skin), vary: 0.04, start: 0.01, end: 0.005 }, m);
+    return;
+  }
   if (o !== undefined) {
     loft(out, { ...s.trouserShin, around: 12, colour: c.shorts, vary: 0.04 }, m);
     // Short of the turned-in hem.
@@ -962,7 +1107,7 @@ function buildForearm(out: Facets, s: Shapes, c: PlayerColours, m: Matrix4, o?: 
   loft(out, { ...s.forearm, around: 10, colour: c.skin, vary: 0.04, start: 0.01, end: 0.004 }, m);
   if (o?.longSleeves !== true) return;
   // At the wrist: the shirt's cuff out of a jacket's sleeve, a tracksuit's band in the second colour, a shirt's own.
-  const cuff = o.kind === 'jacket' ? o.shirt : o.kind === 'zip' ? c.trim : shade(c.shirt, 0.94);
+  const cuff = o.kind === 'jacket' ? o.shirt : o.kind === 'zip' ? c.trim : o.kind === 'jumper' || o.kind === 'hoodie' ? shade(c.shirt, 0.84) : shade(c.shirt, 0.94);
   loft(out, { ...s.sleeveToWrist, around: 12, colour: (i) => (i >= WRIST_CUFF ? cuff : c.shirt), vary: 0.04, start: 0.01 }, m);
   if (o.kind === 'zip') band(out, s.sleeveToWrist, -0.13, 0.13, () => -0.238, () => 0.03, c.trim, 2, 5, 0.003, m);
 }
@@ -1040,9 +1185,9 @@ const HAIRLINE: ReadonlyArray<readonly [number, number]> = [
   [2.1, -0.02], [2.6, -0.068], [Math.PI, -0.076],
 ];
 
-/** A woman's: up off the forehead, no sideburns, round over the ears, down to the nape. */
+/** A woman's: a soft curve over the forehead, no sideburns, round over the ears, down to the nape. */
 const HAIRLINE_W: ReadonlyArray<readonly [number, number]> = [
-  [0, 0.054], [0.5, 0.047], [0.9, 0.032], [1.2, 0.006], [1.4, 0.01], [1.55, 0.034], [1.85, 0.034], [2.1, -0.03],
+  [0, 0.043], [0.3, 0.046], [0.6, 0.042], [0.9, 0.028], [1.2, 0.006], [1.4, 0.01], [1.55, 0.034], [1.85, 0.034], [2.1, -0.03],
   [2.6, -0.078], [Math.PI, -0.086],
 ];
 
@@ -1055,13 +1200,18 @@ function hairline(off: number, line = HAIRLINE): number {
   return line[line.length - 1][1];
 }
 
-/** Men's hair, as the game's looks have it: 0 cropped close all over, 1 short at the sides and fuller on top, 2 shaved. */
-export type HairStyle = 0 | 1 | 2;
+/**
+ * A hair style, by its number for the frame. Men: 0 cropped close all over, 1 short at the sides and
+ * fuller on top, 2 shaved, 3 receding, 4 balding, 5 slicked back, 6 curly, 7 long, 8 a man bun, 9 bald,
+ * 10 spiky. Women: 0 a ponytail, 1 a bun, 2 a bob, 3 a pixie cut, 4 long, 5 curly, 6 cropped, 7 shaved.
+ */
+export type HairStyle = number;
 
 /**
  * A cut: how thick the hair is at the sides and how much more on top, how far it is swept up over
  * the forehead, how big the locks standing out of it are (none: smooth), and how far the sides
- * fade towards the skin.
+ * fade towards the skin. And, for some: how far the hairline has gone back at the temples, only
+ * a fringe round the sides and back, the locks swept back or standing up, curls all over.
  */
 interface Cut {
   sides: number;
@@ -1069,16 +1219,55 @@ interface Cut {
   quiff: number;
   locks: number;
   fade: number;
+  recede?: number;
+  horseshoe?: boolean;
+  sweep?: 'back' | 'up';
+  curls?: boolean;
 }
 
-const CUTS: Readonly<Record<HairStyle, Cut>> = {
+const CUTS: Readonly<Record<number, Cut>> = {
   0: { sides: 0.0035, top: 0.005, quiff: 0.005, locks: 0.55, fade: 0.25 },
   1: { sides: 0.0035, top: 0.007, quiff: 0.014, locks: 1, fade: 0.4 },
   2: { sides: 0.0022, top: 0.0024, quiff: 0, locks: 0, fade: 0 },
+  3: { sides: 0.0035, top: 0.006, quiff: 0.003, locks: 0.6, fade: 0.35, recede: 0.03 },
+  4: { sides: 0.0035, top: 0, quiff: 0, locks: 0, fade: 0.3, horseshoe: true },
+  5: { sides: 0.004, top: 0.009, quiff: 0.004, locks: 0.45, fade: 0.2, sweep: 'back' },
+  6: { sides: 0.008, top: 0.014, quiff: 0.006, locks: 0, fade: 0, curls: true },
+  10: { sides: 0.003, top: 0.006, quiff: 0.008, locks: 1.9, fade: 0.5, sweep: 'up' },
 };
+
+/** How a style is drawn: one of the men's cuts, one of the drawn-back or falling styles, or none. */
+type Hairdo = { cut: number } | { drawn: 'ponytail' | 'bun' | 'bob' | 'long' | 'curly' } | null;
+
+function hairdoOf(style: HairStyle, woman: boolean): Hairdo {
+  if (woman) {
+    return ([
+      { drawn: 'ponytail' }, { drawn: 'bun' }, { drawn: 'bob' }, { cut: 1 }, { drawn: 'long' }, { drawn: 'curly' }, { cut: 0 }, { cut: 2 },
+    ] as const)[style] ?? { drawn: 'ponytail' };
+  }
+  if (style === 7) return { drawn: 'bob' };
+  if (style === 8) return { drawn: 'bun' };
+  if (style === 9) return null;
+  return CUTS[style] !== undefined ? { cut: style } : { cut: 1 };
+}
+
+/** How far the hair stands off the head at most — a cap sits over it. */
+export function hairBulk(style: HairStyle, woman: boolean): number {
+  const h = hairdoOf(style, woman);
+  if (h === null) return 0.006;
+  if ('drawn' in h) return h.drawn === 'curly' ? 0.03 : h.drawn === 'bob' || h.drawn === 'long' ? 0.022 : 0.014;
+  const cut = CUTS[h.cut];
+  return cut.curls === true ? 0.026 : 0.012 + Math.min(0.01, cut.top);
+}
 
 function hairDepth(cut: Cut, off: number, t: number): number {
   return cut.sides + cut.top * t + cut.quiff * Math.max(0, Math.cos(off)) ** 1.5 * bump(t, 0.05, 1.1);
+}
+
+/** How far back the hairline has gone at `off` round from the front: most at the temples. */
+function recession(cut: Cut, off: number): number {
+  if (cut.recede === undefined || off > 1.25) return 0;
+  return cut.recede * (0.55 + 0.45 * bump(off, -0.2, 1.4)) * (1 - smooth(off, 0.95, 1.25));
 }
 
 /** Out from the head through a point on it — near enough square to the hair there. */
@@ -1106,24 +1295,45 @@ function lock(out: Facets, root: Vector3, o: Vector3, sweep: Vector3, size: numb
 
 const UP_AND_FORWARD = new Vector3(0, 0.45, 1).normalize();
 const SWEPT_BACK = new Vector3(0, -1, 0.3).normalize();
+const STRAIGHT_UP = new Vector3(0, 0.1, 1).normalize();
 
-function buildHair(out: Facets, head: Surface, c: PlayerColours, style: HairStyle, m: Matrix4): void {
-  const cut = CUTS[style];
+/** Curls all over a head of hair: small round knots, each a shade of its own. */
+function curls(out: Facets, rows: ReadonlyArray<readonly [number, number]>, at: (a: number, t: number) => Vector3 | null, size: number, hair: string, m: Matrix4, seed: number): void {
+  let n = seed;
+  for (const [t, count] of rows) {
+    for (let k = 0; k < count; k++) {
+      const a = ((k + 0.5 * (n % 2)) / count) * TAU + (hash(n * 13) - 0.5) * 0.3;
+      n++;
+      const p = at(a, t);
+      if (p === null) continue;
+      const r = size * (0.8 + hash(n * 7 + 1) * 0.45);
+      blob(out, p.x, p.y, p.z, r, r, r * 0.85, shade(hair, 0.9 + hash(n * 31) * 0.2), 7, 4, m);
+    }
+  }
+}
+
+function buildHair(out: Facets, head: Surface, c: PlayerColours, style: number, m: Matrix4): void {
+  const cut = CUTS[style] ?? CUTS[1];
   // A shaved head shows the scalp through it: its stubble is half skin.
   const hair = style === 2 ? mix(c.skin, c.hair, 0.55) : c.hair;
   const around = 28;
   const top = head.rings[head.rings.length - 1].z;
   const at = (a: number, t: number, line: number): Vector3 => surfacePoint(head, a, line + (top - line) * t);
+  const lineAt = (off: number, j: number): number =>
+    hairline(off) + recession(cut, off) - (off < 1 && style !== 2 && cut.recede === undefined ? hash(j * 131 + 7) * 0.012 : 0);
   const rows: Vector3[][] = [];
-  // From the skin at the hairline (the edge's thickness), out to the hair, up to the crown.
-  const steps: ReadonlyArray<readonly [number, number]> = [[0, -0.001], [0, 0.5], [0.18, 1], [0.38, 1], [0.58, 1], [0.76, 1], [0.92, 1]];
+  // From the skin at the hairline (the edge's thickness), out to the hair, up to the crown — only a
+  // fringe round the sides and back, going bald.
+  const steps: ReadonlyArray<readonly [number, number]> = cut.horseshoe === true
+    ? [[0, -0.001], [0, 0.5], [0.12, 1], [0.24, 0.6], [0.3, -0.001]]
+    : [[0, -0.001], [0, 0.5], [0.18, 1], [0.38, 1], [0.58, 1], [0.76, 1], [0.92, 1]];
   steps.forEach(([t, depth], i) => {
     const row: Vector3[] = [];
     for (let j = 0; j < around; j++) {
       const a = (j / around) * TAU;
       const off = fromFront(a);
       // Over the forehead the hairline is ragged, a lock lower here and there.
-      const line = hairline(off) - (off < 1 && style !== 2 ? hash(j * 131 + 7) * 0.012 : 0);
+      const line = lineAt(off, j);
       const p = at(a, t, line);
       // Chunky: each point of the hair a little in or out, more so on top.
       const jitter = i > 1 ? (hash(j * 31 + i * 977) - 0.5) * (0.002 + 0.006 * t) * (style === 2 ? 0.2 : 1) : 0;
@@ -1131,18 +1341,20 @@ function buildHair(out: Facets, head: Surface, c: PlayerColours, style: HairStyl
     }
     rows.push(row);
   });
-  // The edge darker; the sides and back fading towards the skin; the top catching the light.
+  // The edge darker; the sides and back fading towards the skin; the top catching the light — more so slicked back.
   const colourOfBand = (band: number, off: number): string => {
     if (band === 0) return shade(hair, 0.7);
     if (off > 0.95 && band <= 2) return mix(hair, c.skin, cut.fade * (band === 1 ? 1 : 0.45));
-    return band >= 4 ? shade(hair, 1.12) : hair;
+    return band >= 4 ? shade(hair, cut.sweep === 'back' ? 1.22 : 1.12) : hair;
   };
-  const crown = new Vector3(0, -0.012, top + 0.009 + hairDepth(cut, 0.6, 1)).applyMatrix4(m);
   const tri = (p: Vector3, q: Vector3, r: Vector3, colour: string): void => out.tri(p, q, r, colour, 0.09);
   for (let i = 0; i + 1 < rows.length; i++) {
     for (let j = 0; j < around; j++) {
       const k = (j + 1) % around;
-      const colour = colourOfBand(i, fromFront(((j + 0.5) / around) * TAU));
+      const off = fromFront(((j + 0.5) / around) * TAU);
+      // Going bald: nothing over the forehead and temples.
+      if (cut.horseshoe === true && off < 1.08) continue;
+      const colour = colourOfBand(i, off);
       if ((i + j) % 2 === 0) {
         tri(rows[i][j], rows[i][k], rows[i + 1][k], colour);
         tri(rows[i][j], rows[i + 1][k], rows[i + 1][j], colour);
@@ -1152,20 +1364,32 @@ function buildHair(out: Facets, head: Surface, c: PlayerColours, style: HairStyl
       }
     }
   }
+  if (cut.horseshoe === true) return;
+  const crown = new Vector3(0, -0.012, top + 0.009 + hairDepth(cut, 0.6, 1)).applyMatrix4(m);
   const row = rows[rows.length - 1];
   for (let j = 0; j < around; j++) tri(row[j], row[(j + 1) % around], crown, shade(hair, 1.12));
 
+  if (cut.curls === true) {
+    curls(out, [[0.06, 30], [0.2, 30], [0.36, 28], [0.52, 24], [0.68, 18], [0.82, 12], [0.94, 5]], (a, t) => {
+      const off = fromFront(a);
+      const p = at(a, t, hairline(off) + recession(cut, off));
+      return p.addScaledVector(hairOut(p), hairDepth(cut, off, t) * 0.6);
+    }, 0.0095, hair, m, 70);
+    return;
+  }
   if (cut.locks === 0) return;
   const grow = (a: number, t: number, size: number, height: number, sweep: Vector3, n: number): void => {
     const off = fromFront(a);
-    const p = at(a, t, hairline(off));
+    const p = at(a, t, hairline(off) + recession(cut, off));
     const o = hairOut(p);
     p.addScaledVector(o, hairDepth(cut, off, t));
     const k = 0.75 + hash(n * 17 + 3) * 0.5;
     lock(out, p, o, sweep, size * k, height * k * cut.locks, shade(hair, 0.92 + hash(n * 29 + 5) * 0.24), m);
   };
+  const front = cut.sweep === 'back' ? SWEPT_BACK : cut.sweep === 'up' ? STRAIGHT_UP : UP_AND_FORWARD;
+  const over = cut.sweep === 'up' ? STRAIGHT_UP : SWEPT_BACK;
   // The quiff: locks over the forehead standing up and forward.
-  [-0.5, -0.25, 0, 0.25, 0.5].forEach((d, n) => grow(Math.PI / 2 + d + (hash(n + 40) - 0.5) * 0.12, 0.16 + hash(n + 50) * 0.12, 0.02, 0.013, UP_AND_FORWARD, n));
+  [-0.5, -0.25, 0, 0.25, 0.5].forEach((d, n) => grow(Math.PI / 2 + d + (hash(n + 40) - 0.5) * 0.12, 0.16 + hash(n + 50) * 0.12, 0.02, 0.013, front, n));
   // Over the top and down the back of the crown: locks swept back.
   let n = 10;
   for (const [t, count] of [[0.42, 13], [0.66, 10], [0.86, 6]] as const) {
@@ -1173,32 +1397,41 @@ function buildHair(out: Facets, head: Surface, c: PlayerColours, style: HairStyl
       const a = ((k + 0.5 * (n % 2)) / count) * TAU + (hash(n * 7) - 0.5) * 0.2;
       n++;
       if (fromFront(a) > 2.5 && t < 0.6) continue;
-      grow(a, t, 0.018, 0.0075, SWEPT_BACK, n);
+      grow(a, t, 0.018, 0.0075, over, n);
     }
   }
 }
 
 /**
- * A woman's hair, as the game has it: 0 drawn back into a ponytail, 1 into a bun, 2 a bob to the
- * jaw — a fringe across the forehead, framing the face, falling straight from the widest of the
- * head rather than following the jaw in.
+ * A woman's hair, as the game has it: drawn back into a ponytail or a bun, a bob to the jaw — a
+ * fringe across the forehead, framing the face, falling straight from the widest of the head rather
+ * than following the jaw in — or long, falling to the shoulders, or curly, full all round. The same
+ * styles a man can wear long or in a bun.
  */
-function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, style: HairStyle, m: Matrix4): void {
-  const bob = style === 2;
+function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, kind: 'ponytail' | 'bun' | 'bob' | 'long' | 'curly', m: Matrix4): void {
+  const loose = kind === 'bob' || kind === 'long' || kind === 'curly';
   const hair = c.hair;
   const around = 28;
   const top = head.rings[head.rings.length - 1].z;
   const edge = (off: number, j: number): number => {
-    if (!bob) return hairline(off, HAIRLINE_W);
-    const ragged = (hash(j * 53 + 11) - 0.5) * 0.008;
+    if (!loose) return hairline(off, HAIRLINE_W);
+    const ragged = (hash(j * 53 + 11) - 0.5) * (kind === 'curly' ? 0.016 : 0.008);
+    if (kind === 'long') {
+      // No fringe: off the forehead, then falling past the jaw to the shoulders.
+      if (off < 0.7) return hairline(off, HAIRLINE_W);
+      const from = hairline(0.7, HAIRLINE_W);
+      if (off < 1.2) return from - ((off - 0.7) / 0.5) * (from + 0.17) + ragged;
+      return -0.17 + ragged;
+    }
+    const low = kind === 'curly' ? -0.07 : -0.085;
     if (off < 0.85) return 0.03 + ragged;
-    if (off < 1.25) return 0.03 - ((off - 0.85) / 0.4) * 0.115 + ragged;
-    return -0.085 + ragged;
+    if (off < 1.25) return 0.03 - ((off - 0.85) / 0.4) * (0.03 - low) + ragged;
+    return low + ragged;
   };
-  // Drawn back, it lies close and sleek, a little fuller over the forehead; a bob stands off the head, fuller at the crown.
-  const depth = (t: number): number => (bob ? 0.012 + 0.006 * t : 0.006 + 0.005 * t);
+  // Drawn back, it lies close and sleek, a little fuller over the forehead; a bob stands off the head, fuller at the crown; curls fuller still.
+  const depth = (t: number): number => (kind === 'curly' ? 0.02 + 0.008 * t : loose ? 0.012 + 0.006 * t : 0.008 + 0.008 * t);
   const at = (a: number, z: number): Vector3 => {
-    const p = surfacePoint(head, a, bob ? Math.max(z, -0.015) : z);
+    const p = surfacePoint(head, a, loose ? Math.max(z, -0.015) : z);
     p.z = z;
     return p;
   };
@@ -1209,7 +1442,7 @@ function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, style: Ha
       const a = (j / around) * TAU;
       const line = edge(fromFront(a), j);
       const p = at(a, line + (top - line) * t);
-      const jitter = i > 1 ? (hash(j * 37 + i * 911) - 0.5) * (bob ? 0.005 : 0.0015) : 0;
+      const jitter = i > 1 ? (hash(j * 37 + i * 911) - 0.5) * (kind === 'curly' ? 0.008 : loose ? 0.005 : 0.0015) : 0;
       row.push(p.addScaledVector(hairOut(p), k < 0 ? -0.002 : depth(t) * k + jitter).applyMatrix4(m));
     }
     return row;
@@ -1231,11 +1464,19 @@ function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, style: Ha
   }
   const row = rows[rows.length - 1];
   for (let j = 0; j < around; j++) tri(row[j], row[(j + 1) % around], crown, shade(hair, 1.1));
+  if (kind === 'curly') {
+    curls(out, [[0.04, 32], [0.18, 32], [0.33, 30], [0.48, 28], [0.63, 22], [0.78, 16], [0.92, 7]], (a, t) => {
+      const line = edge(fromFront(a), 0);
+      const p = at(a, line + (top - line) * t);
+      return p.addScaledVector(hairOut(p), depth(t) * 0.65);
+    }, 0.012, hair, m, 400);
+    return;
+  }
   // The parting, a little to her right, from the hairline (behind a bob's fringe) back over the top.
   const part = Math.PI / 2 - 0.32;
   const parting: Array<[Vector3, Vector3, Vector3]> = [];
   for (let k = 0; k <= 6; k++) {
-    const t = (bob ? 0.14 : 0.02) + (k / 6) * 0.78;
+    const t = (kind === 'bob' ? 0.14 : 0.02) + (k / 6) * 0.78;
     const side = (a: number): Vector3 => {
       const line = edge(fromFront(a), 0);
       const p = at(a, line + (top - line) * t);
@@ -1250,9 +1491,10 @@ function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, style: Ha
     out.tri(a0, a1, b1, shade(hair, 0.62), 0.04, o);
     out.tri(a0, b1, b0, shade(hair, 0.62), 0.04, o);
   }
-  // Locks falling down the bob's sides and back.
+  // Locks falling down the sides and back.
   let n = 300;
-  for (const [t, count] of (bob ? [[0.22, 14], [0.5, 12]] : []) as ReadonlyArray<readonly [number, number]>) {
+  const falling: ReadonlyArray<readonly [number, number]> = kind === 'bob' ? [[0.22, 14], [0.5, 12]] : kind === 'long' ? [[0.1, 16], [0.3, 14], [0.5, 10]] : [];
+  for (const [t, count] of falling) {
     for (let k = 0; k < count; k++) {
       const a = (k / count) * TAU + (hash(n * 7) - 0.5) * 0.25;
       n++;
@@ -1265,7 +1507,13 @@ function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, style: Ha
       lock(out, p, o, new Vector3(0, 0, -1), 0.016, 0.007, shade(hair, 0.92 + hash(n * 29) * 0.22), m);
     }
   }
-  if (style === 0) {
+  if (kind === 'ponytail' || kind === 'bun') {
+    // Two loose strands left out in front of the ears, framing the face.
+    const onFace: Placer = (u, v) => onSurface(head, angleAcross(head, u, v, true), v, 0.0035);
+    const strand: ReadonlyArray<readonly [number, number]> = [[0.047, 0.047], [0.058, 0.049], [0.066, 0.02], [0.066, -0.015], [0.058, -0.046], [0.057, -0.015], [0.055, 0.017]];
+    for (const side of [1, -1]) print(out, strand.map(([x, z]) => [side * x, z] as [number, number]), onFace, shade(hair, 0.96), m, 1, 0.05);
+  }
+  if (kind === 'ponytail') {
     // The tie at the back of the crown, and the tail falling from it down between the shoulder blades.
     loft(out, {
       rings: [
@@ -1274,10 +1522,18 @@ function buildWomensHair(out: Facets, head: Surface, c: PlayerColours, style: Ha
       ],
       around: 8, vary: 0.08, end: 0.04, colour: (i) => (i === 0 ? '#1d1a1a' : i >= 3 ? shade(hair, 1.08) : hair),
     }, m);
-  } else if (style === 1) {
+  } else if (kind === 'bun') {
     // The bun, high at the back.
     blob(out, 0, -0.11, 0.072, 0.036, 0.03, 0.032, shade(hair, 1.05), 10, 5, m);
   }
+}
+
+/** Whichever hair the style is, on a man's head or a woman's. */
+function buildHairStyle(out: Facets, head: Surface, c: PlayerColours, style: HairStyle, woman: boolean, m: Matrix4): void {
+  const h = hairdoOf(style, woman);
+  if (h === null) return;
+  if ('drawn' in h) buildWomensHair(out, head, c, h.drawn, m);
+  else buildHair(out, head, c, h.cut, m);
 }
 
 /** One ear, on the right: its outline seen from the side (forward, up) about its middle. */
@@ -1287,11 +1543,12 @@ const EAR: ReadonlyArray<readonly [number, number]> = [
 ];
 const EAR_AT = { y: -0.01, z: -0.014 };
 
-function buildEar(out: Facets, head: Surface, c: PlayerColours, m: Matrix4): void {
+/** An ear `size` times the usual, standing `out` times as far off the head. */
+function buildEar(out: Facets, head: Surface, c: PlayerColours, m: Matrix4, size = 1, outK = 1): void {
   const base = surfacePoint(head, 0, EAR_AT.z).x - 0.004;
   // Standing off the head more at the back than where it joins at the front.
-  const outer = (y: number): number => base + 0.008 + (0.012 - y) * 0.42;
-  const pts = EAR.map(([y, z]) => new Vector2(y, z));
+  const outer = (y: number): number => base + (0.008 + (0.012 * size - y) * 0.42) * outK;
+  const pts = EAR.map(([y, z]) => new Vector2(y * size, z * size));
   const at = (y: number, z: number, x: number): Vector3 => new Vector3(x, EAR_AT.y + y, EAR_AT.z + z).applyMatrix4(m);
   const away = new Vector3(1, -0.25, 0).transformDirection(m);
   for (const [i, j, k] of ShapeUtils.triangulateShape(pts, [])) {
@@ -1314,21 +1571,25 @@ function buildEar(out: Facets, head: Surface, c: PlayerColours, m: Matrix4): voi
     out.tri(p0, q1, p1, c.skin, 0.05, o);
   }
   // The hollow inside it, in shadow.
-  const hollow = [[0.004, 0.016], [-0.01, 0.02], [-0.014, 0.004], [-0.008, -0.016], [0.002, -0.012], [0.004, 0.0]] as const;
+  const hollow = ([[0.004, 0.016], [-0.01, 0.02], [-0.014, 0.004], [-0.008, -0.016], [0.002, -0.012], [0.004, 0.0]] as const)
+    .map(([y, z]) => [y * size, z * size] as const);
   const inner: Placer = (y, z) => [at(y, z, outer(y) + 0.0008), away.clone()];
   print(out, hollow, inner, shade(c.skin, 0.8), IDENTITY, 0);
 }
 
-function buildNose(out: Facets, head: Surface, c: PlayerColours, m: Matrix4): void {
+/** The nose: `d.noseWidth` across its wings, `d.noseLength` from the bridge down, `d.noseBridge` how far it stands out. */
+function buildNose(out: Facets, head: Surface, c: PlayerColours, m: Matrix4, d: CoachDetails = PLAIN): void {
+  const W = d.noseWidth;
+  const down = (z: number): number => 0.004 + (z - 0.004) * d.noseLength;
   const B = face(head, 0, 0.004, 0.003);
-  const SR = face(head, 0.009, -0.006);
-  const SL = face(head, -0.009, -0.006);
-  const T = face(head, 0, -0.036).add(new Vector3(0, 0.024, 0));
-  const U = face(head, 0, -0.047, 0.004);
-  const Rw = face(head, 0.016, -0.042, 0.005);
-  const Lw = face(head, -0.016, -0.042, 0.005);
-  const Rb = face(head, 0.019, -0.047);
-  const Lb = face(head, -0.019, -0.047);
+  const SR = face(head, 0.009 * W, down(-0.006));
+  const SL = face(head, -0.009 * W, down(-0.006));
+  const T = face(head, 0, down(-0.036)).add(new Vector3(0, 0.024 * d.noseBridge, 0));
+  const U = face(head, 0, down(-0.047), 0.004);
+  const Rw = face(head, 0.016 * W, down(-0.042), 0.005);
+  const Lw = face(head, -0.016 * W, down(-0.042), 0.005);
+  const Rb = face(head, 0.019 * W, down(-0.047));
+  const Lb = face(head, -0.019 * W, down(-0.047));
   const under = shade(c.skin, 0.82);
   const faces: Array<[Vector3, Vector3, Vector3, string]> = [
     [B, SR, T, c.skin], [B, T, SL, c.skin], [SR, Rw, T, c.skin], [SL, T, Lw, c.skin],
@@ -1340,89 +1601,220 @@ function buildNose(out: Facets, head: Surface, c: PlayerColours, m: Matrix4): vo
   }
 }
 
-/** A beard: none, stubble, or a full one. */
-export type Beard = 0 | 1 | 2;
+/** A beard: none, stubble, or a full one — and, for a coach, a goatee, a chin strap, short and boxed, or long. */
+export type Beard = number;
 
-function buildHead(out: Facets, ink: Facets, s: Shapes, c: PlayerColours, hair: HairStyle, beard: Beard, glasses: boolean): void {
+/**
+ * The head made to a coach's face: wider or narrower, the jaw broader or finer, the chin longer or
+ * shorter, the whole of it rounder or squarer. Everything on the face follows, being laid on it.
+ */
+function faceOf(base: Surface, d: CoachDetails): Surface {
+  if (d.faceWidth === 1 && d.jaw === 0 && d.chin === 0 && d.square === 0) return base;
+  return {
+    rings: base.rings.map((r) => {
+      // 0 from the cheekbones up, 1 under the chin.
+      const low = Math.max(0, Math.min(1, (-0.03 - r.z) / 0.075));
+      const jaw = 1 + d.jaw * 0.3 * low;
+      return {
+        ...r,
+        z: r.z < -0.06 ? -0.06 + (r.z + 0.06) * (1 + d.chin) : r.z,
+        w: r.w * d.faceWidth * jaw,
+        b: r.b * (1 + (d.faceWidth - 1) * 0.5) * (1 + d.jaw * 0.1 * low),
+        n: Math.max(1.8, r.n + d.square * (0.15 + 0.85 * low)),
+      };
+    }),
+    shape: base.shape,
+  };
+}
+
+/** Each brow's outline by style, inner end (towards the nose) first: x out from the eye's middle, z up. */
+const BROWS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [],
+  [[-0.015, 0.0108], [0.017, 0.0115], [0.017, 0.015], [-0.015, 0.0158]],
+  [[-0.015, 0.0105], [-0.004, 0.0188], [0.008, 0.019], [0.018, 0.0112], [0.009, 0.0156], [-0.004, 0.0155], [-0.013, 0.0085]],
+  [[-0.016, 0.0115], [-0.004, 0.0178], [0.012, 0.016], [0.018, 0.0105], [0.004, 0.0104], [-0.012, 0.0072]],
+  [[-0.014, 0.0122], [-0.004, 0.016], [0.012, 0.0146], [0.017, 0.0118], [0.004, 0.0133], [-0.012, 0.011]],
+  [[-0.017, 0.011], [-0.006, 0.0195], [0.006, 0.0198], [0.019, 0.0125], [0.008, 0.0102], [-0.004, 0.0096], [-0.014, 0.0068]],
+];
+
+/** Moustaches, on the upper lip under the nose: (across, up from the head's middle). */
+const MOUSTACHES: ReadonlyArray<ReadonlyArray<ReadonlyArray<readonly [number, number]>>> = [
+  [],
+  [[[-0.0215, -0.0628], [-0.012, -0.0545], [0, -0.0528], [0.012, -0.0545], [0.0215, -0.0628], [0.012, -0.0606], [0, -0.0588], [-0.012, -0.0606]]],
+  [[[-0.0195, -0.0614], [-0.008, -0.0584], [0, -0.0574], [0.008, -0.0584], [0.0195, -0.0614], [0.008, -0.0599], [0, -0.0592], [-0.008, -0.0599]]],
+  [
+    [[-0.023, -0.0628], [-0.012, -0.0545], [0, -0.0528], [0.012, -0.0545], [0.023, -0.0628], [0.012, -0.0606], [0, -0.0588], [-0.012, -0.0606]],
+    [[0.019, -0.0618], [0.028, -0.0612], [0.034, -0.0528], [0.031, -0.0512], [0.026, -0.0585], [0.019, -0.059]],
+    [[-0.019, -0.0618], [-0.019, -0.059], [-0.026, -0.0585], [-0.031, -0.0512], [-0.034, -0.0528], [-0.028, -0.0612]],
+  ],
+  [
+    [[-0.0215, -0.0628], [-0.012, -0.0545], [0, -0.0528], [0.012, -0.0545], [0.0215, -0.0628], [0.012, -0.0606], [0, -0.0588], [-0.012, -0.0606]],
+    [[0.0185, -0.0625], [0.0245, -0.0625], [0.0245, -0.094], [0.0195, -0.094]],
+    [[-0.0185, -0.0625], [-0.0195, -0.094], [-0.0245, -0.094], [-0.0245, -0.0625]],
+  ],
+];
+
+/** Where each beard grows, by the head's band (0-2 the chin and jaw, 3 the mouth, 4 the cheekbones) and how far round from the front. */
+function beardAt(beard: Beard, bandIndex: number, off: number): boolean {
+  switch (beard) {
+    case 0: return false;
+    case 3: return (bandIndex <= 2 && off < 0.5) || (bandIndex === 3 && off < 0.32);
+    case 4: return (bandIndex <= 1 && off < 1.9) || (bandIndex >= 2 && bandIndex <= 3 && off > 1.05 && off < 1.75);
+    default:
+      return (bandIndex <= 2 && off < 1.9) || (bandIndex === 3 && (off < 0.32 || (off > 1.15 && off < 1.75)));
+  }
+}
+
+/** A cap over the hair, `lift` off the head: the crown, a button on top, a badge, the brim over the eyes. */
+function buildCap(out: Facets, head: Surface, colour: string, trim: string, lift: number, m: Matrix4): void {
+  const z0 = 0.03;
+  // Over the hair: wider all round by `lift`, and as much higher at the crown.
+  const top = head.rings[head.rings.length - 1].z;
+  const rise = (top - z0 + lift * 1.1) / (top - z0);
+  const rings = [ringAt(head.rings, z0), ...head.rings.filter((r) => r.z > z0 + 0.004)]
+    .map((r) => ({ ...r, z: z0 + (r.z - z0) * rise, w: r.w + lift, f: r.f + lift, b: r.b + lift }));
+  // Lower at the back than over the brow.
+  const tilt = (a: number): number => -0.028 * Math.max(0, -Math.sin(a));
+  const cap: Surface = { rings, shape: (p, a, z) => { if (z === z0) p.z += tilt(a); } };
+  loft(out, { ...cap, around: 20, vary: 0.05, end: 0.012, colour: (i) => (i === 0 ? shade(colour, 0.82) : colour) }, m);
+  const last = rings[rings.length - 1];
+  blob(out, last.x, last.y, last.z + 0.012, 0.009, 0.009, 0.005, trim, 8, 3, m);
+  // A badge on the front.
+  const onCap: Placer = (u, v) => onSurface(cap, angleAcross(cap, u, v, true), v, 0.0025);
+  print(out, rect(-0.017, 0.05, 0.017, 0.074), onCap, trim, m, 1, 0.02);
+  // The brim, out over the eyes and curved down a little at its edges.
+  const inner: Vector3[] = [];
+  const outer: Vector3[] = [];
+  for (let k = 0; k <= 10; k++) {
+    const a = Math.PI / 2 - 1.15 + (2.3 * k) / 10;
+    const p = ringPoint(rings[0], a);
+    p.z = z0 + 0.002;
+    const reach = 0.072 * Math.sin(a) ** 1.4;
+    const q = new Vector3(p.x * 1.06, p.y + reach, z0 - 0.01 - 0.012 * (1 - Math.sin(a)));
+    inner.push(p.applyMatrix4(m));
+    outer.push(q.applyMatrix4(m));
+  }
+  strip(out, inner, outer, colour, shade(colour, 0.6), new Vector3(0, 0.1, 1).normalize().transformDirection(m));
+}
+
+function buildHead(out: Facets, ink: Facets, s: Shapes, c: PlayerColours, hair: HairStyle, d: CoachDetails): void {
   const woman = s.frame === 'woman';
+  const head = faceOf(s.head, d);
+  const beard = woman ? 0 : d.beard;
   const m = new Matrix4().makeTranslation(HEAD_AT.x, HEAD_AT.y, HEAD_AT.z).multiply(new Matrix4().makeScale(s.headSize, s.headSize, s.headSize));
+  const facialHair = d.facialHair ?? c.hair;
   // Stubble a shadow of the hair's colour on the skin; a full beard nearly the hair's own. Under the
   // chin and along the jaw, round the mouth and up the sideburns; the moustache under the nose.
-  const growth = beard === 0 ? null : mix(c.skin, c.hair, beard === 1 ? 0.32 : 0.8);
+  const growth = beard === 0 ? null : mix(c.skin, facialHair, beard === 1 ? 0.32 : beard === 2 ? 0.8 : 0.88);
   // Under it, the skin itself has some depth: in shadow under the jaw and in the eye sockets, warmer
   // over the cheeks, the light catching the bridge of the nose. Its bands run up the head's rings:
   // 0-2 the chin and jaw, 3 the mouth, 4 the cheekbones, 5 the eyes.
-  const cheeks = mix(c.skin, '#d06a5c', woman ? 0.12 : 0.07);
+  const cheeks = mix(c.skin, '#d8606a', woman ? 0.2 : 0.07);
   const skin = (bandIndex: number, a: number): string => {
     const off = fromFront(a);
-    if (growth !== null && bandIndex <= 2 && off < 1.9) return growth;
-    if (growth !== null && bandIndex === 3 && (off < 0.32 || (off > 1.15 && off < 1.75))) return growth;
+    if (growth !== null && beardAt(beard, bandIndex, off)) return growth;
     if (bandIndex <= 0) return shade(c.skin, 0.88);
     if (bandIndex === 5 && off > 0.3 && off < 0.85) return shade(c.skin, 0.92);
     if ((bandIndex === 5 || bandIndex === 6) && off < 0.2) return shade(c.skin, 1.04);
     if ((bandIndex === 3 || bandIndex === 4) && off > 0.4 && off < 1.15) return cheeks;
     return c.skin;
   };
-  loft(out, { ...s.head, around: 20, colour: skin, vary: 0.04, start: 0.006, end: 0.009 }, m);
-  if (woman) buildWomensHair(out, s.head, c, hair, m);
-  else buildHair(out, s.head, c, hair, m);
-  buildNose(out, s.head, c, m);
-  // A bob hides the ears.
-  if (!(woman && hair === 2)) {
-    buildEar(out, s.head, c, m);
-    buildEar(out, s.head, c, m.clone().multiply(new Matrix4().makeScale(-1, 1, 1)));
+  loft(out, { ...head, around: 20, colour: skin, vary: 0.04, start: 0.006, end: 0.009 }, m);
+  buildHairStyle(out, head, c, hair, woman, m);
+  // A woman's nose smaller: narrower, shorter, the bridge lower.
+  buildNose(out, head, c, m, woman ? { ...d, noseWidth: d.noseWidth * 0.8, noseLength: d.noseLength * 0.88, noseBridge: d.noseBridge * 0.6 } : d);
+  // Hair falling over them hides the ears.
+  const hidden = hairdoOf(hair, woman);
+  if (!(hidden !== null && 'drawn' in hidden && (hidden.drawn === 'bob' || hidden.drawn === 'long' || hidden.drawn === 'curly'))) {
+    const ear = d.earSize * (woman ? 0.86 : 1);
+    buildEar(out, head, c, m, ear, d.earsOut);
+    buildEar(out, head, c, m.clone().multiply(new Matrix4().makeScale(-1, 1, 1)), ear, d.earsOut);
   }
-  const at = (lift: number): Placer => (u, v) => onSurface(s.head, angleAcross(s.head, u, v, true), v, lift);
+  const at = (lift: number): Placer => (u, v) => onSurface(head, angleAcross(head, u, v, true), v, lift);
+  const eyeX = 0.031 * d.eyeSpacing;
   // Each eye: its white under the lid, the iris, the lash line over it, a glint; the brow above.
   for (const side of [1, -1]) {
-    const x0 = side * 0.031;
+    const x0 = side * eyeX;
     const z0 = -0.004;
     // A woman's eyes a touch bigger.
-    const big = woman ? 1.08 : 1;
-    const local = (pts: ReadonlyArray<readonly [number, number]>): Array<[number, number]> =>
-      pts.map(([dx, dz]) => [x0 + side * dx * big, z0 + dz * big]);
+    const big = (woman ? 1.14 : 1) * d.eyeSize;
+    const local = (pts: ReadonlyArray<readonly [number, number]>, k = big): Array<[number, number]> =>
+      pts.map(([dx, dz]) => [x0 + side * dx * k, z0 + dz * k]);
     print(out, local([[-0.013, 0], [-0.007, 0.005], [0.003, 0.0058], [0.012, 0.002], [0.013, -0.0005], [0.006, -0.0045], [-0.004, -0.0045]]), at(0.003), c.eyes, m, 1, 0.02);
     const iris: Array<[number, number]> = [];
     for (let k = 0; k < 6; k++) iris.push([Math.cos((k / 6) * TAU) * 0.0046, 0.0004 + Math.sin((k / 6) * TAU) * 0.0046]);
     print(ink, local(iris), at(0.0042), c.iris, m, 0, 0.02);
     // A woman's lash line heavier, flicked up at the outer corner; her brows finer and arched.
     const lashes: ReadonlyArray<readonly [number, number]> = woman
-      ? [[-0.0145, 0.0004], [-0.007, 0.0066], [0.003, 0.0074], [0.0145, 0.0034], [0.0178, 0.0054], [0.0135, 0.0012], [0.003, 0.0052], [-0.007, 0.0046], [-0.012, -0.0004]]
+      ? [[-0.0145, 0.0004], [-0.007, 0.0072], [0.003, 0.0082], [0.0145, 0.0042], [0.0205, 0.0078], [0.0135, 0.0008], [0.003, 0.005], [-0.007, 0.0044], [-0.012, -0.0006]]
       : [[-0.014, 0.0004], [-0.007, 0.0062], [0.003, 0.0069], [0.0135, 0.0025], [0.0125, 0.0011], [0.003, 0.0052], [-0.007, 0.0046], [-0.012, -0.0004]];
-    const brows: ReadonlyArray<readonly [number, number]> = woman
+    const natural: ReadonlyArray<readonly [number, number]> = woman
       ? [[-0.014, 0.012], [-0.004, 0.0175], [0.01, 0.0172], [0.017, 0.0125], [0.009, 0.0148], [-0.004, 0.0152], [-0.012, 0.0102]]
       : [[-0.015, 0.0115], [-0.004, 0.0168], [0.012, 0.015], [0.017, 0.011], [0.004, 0.0122], [-0.012, 0.0092]];
+    const brows = BROWS[d.brows]?.length ? BROWS[d.brows] : natural;
     print(ink, local(lashes), at(0.0047), c.ink, m, 0, 0.02);
     print(ink, local(rect(0.0012, 0.0016, 0.0027, 0.0031)), at(0.0052), '#ffffff', m, 0, 0);
-    print(out, local(brows), at(0.0036), c.brows, m, 1, 0.04);
+    // The brows sit where they always do, however big the eyes.
+    print(out, local(brows, 1), at(0.0036), d.browColour ?? c.brows, m, 1, d.brows === 5 ? 0.1 : 0.04);
     // The crease of the upper lid, a shadow over the eye.
     const crease: ReadonlyArray<readonly [number, number]> = [
       [-0.012, 0.0072], [-0.004, 0.0098], [0.006, 0.0097], [0.0135, 0.0058], [0.013, 0.0047], [0.006, 0.0084], [-0.004, 0.0085], [-0.011, 0.0061],
     ];
-    print(out, local(crease), at(0.0032), shade(c.skin, 0.8), m, 1, 0.02);
+    // Hers with a touch of colour on the lid.
+    print(out, local(crease), at(0.0032), woman ? mix(shade(c.skin, 0.8), '#7a4a5c', 0.3) : shade(c.skin, 0.8), m, 1, 0.02);
   }
   // The lips — a woman's fuller — and the line between them.
-  const lip = woman ? 1.3 : 1;
+  const lip = (woman ? 1.5 : 1) * d.lips;
+  const wide = (woman ? 0.9 : 1) * d.mouthWidth;
   const mouth = (pts: ReadonlyArray<readonly [number, number]>): Array<[number, number]> =>
-    pts.map(([x, z]) => [x * (woman ? 0.95 : 1), -0.0675 + (z + 0.0675) * lip]);
+    pts.map(([x, z]) => [x * wide, -0.0675 + (z + 0.0675) * lip]);
   print(out, mouth([[-0.019, -0.067], [-0.008, -0.0632], [0, -0.0643], [0.008, -0.0632], [0.019, -0.067], [0.008, -0.0676], [-0.008, -0.0676]]), at(0.003), c.lips, m, 1);
   print(out, mouth([[-0.016, -0.0685], [0.016, -0.0685], [0.01, -0.0748], [-0.01, -0.0748]]), at(0.003), shade(c.lips, 1.12), m, 1);
-  print(ink, [[-0.0195, -0.0668], [0.0195, -0.0668], [0.0185, -0.0682], [-0.0185, -0.0682]], at(0.0038), shade(c.lips, 0.5), m, 0, 0);
-  if (glasses) {
-    // Thin dark rims standing off the face, the bridge over the nose, the arms back to the ears.
-    const frame = '#1b1d22';
-    for (const side of [1, -1]) {
-      const x0 = side * 0.031;
-      const [l, r] = [x0 - 0.021, x0 + 0.021];
-      for (const [u0, v0, u1, v1] of [[l, 0.0085, r, 0.0115], [l, -0.0165, r, -0.0135], [l, -0.0165, l + 0.003, 0.0115], [r - 0.003, -0.0165, r, 0.0115]]) {
-        print(out, rect(u0, v0, u1, v1), at(0.008), frame, m, 1, 0);
-      }
-      const rim = angleAcross(s.head, side * 0.052, 0.002, true);
-      const ear = side > 0 ? -0.12 : Math.PI + 0.12;
-      band(out, s.head, Math.min(rim, ear), Math.max(rim, ear), () => 0.0005, () => 0.0035, frame, 6, 1, 0.005, m);
+  print(ink, [[-0.0195 * wide, -0.0668], [0.0195 * wide, -0.0668], [0.0185 * wide, -0.0682], [-0.0185 * wide, -0.0682]], at(0.0038), shade(c.lips, 0.5), m, 0, 0);
+  if (!woman) {
+    // The moustache over the lip, in the beard's colour.
+    for (const part of MOUSTACHES[d.moustache] ?? []) print(out, part.map(([x, z]) => [x * Math.max(1, d.mouthWidth), -0.0605 + (z + 0.0605) * 1.35]), at(0.0042), shade(facialHair, 0.95), m, 1, 0.08);
+    // A long beard hangs from the chin.
+    if (beard === 6) {
+      const chin = ringAt(head.rings, -0.11);
+      blob(out, 0, chin.y + chin.f * 0.55, -0.128 - d.chin * 0.03, 0.05 * d.faceWidth, 0.034, 0.05, shade(facialHair, 0.95), 10, 5, m);
+      blob(out, 0, chin.y + chin.f * 0.45, -0.17 - d.chin * 0.03, 0.03, 0.024, 0.03, shade(facialHair, 0.9), 8, 4, m);
+    } else if (beard === 2 || beard === 5) {
+      // A full beard stands a little off the jaw and the chin.
+      const shell: Surface = { rings: head.rings.filter((r) => r.z < -0.05).map((r) => ({ ...r, w: r.w + 0.004, f: r.f + 0.005, b: r.b + 0.002 })) };
+      band(out, shell, 0.3, Math.PI - 0.3, () => shell.rings[0].z + 0.003, (a) => (fromFront(a) < 0.45 ? -0.081 : -0.062), growth!, 14, 3, 0, m);
     }
-    print(out, rect(-0.01, 0.003, 0.01, 0.0058), at(0.0095), frame, m, 1, 0);
   }
+  const glasses = d.glasses;
+  if (glasses > 0) {
+    // Rims standing off the face — thin, thick, round or a pair of sunglasses — the bridge over the nose, the arms back to the ears.
+    const frame = d.glassesColour;
+    const t = glasses === 2 || glasses === 4 ? 0.0046 : 0.003;
+    for (const side of [1, -1]) {
+      const x0 = side * eyeX;
+      const half = 0.021 * (glasses === 3 ? 0.88 : 1) * Math.max(0.9, d.eyeSize);
+      const [l, r] = [x0 - half, x0 + half];
+      const [lo, hi] = glasses === 4 ? [-0.019, 0.0125] : [-0.0165, 0.0115];
+      if (glasses === 4) {
+        // Dark lenses, a little wider at the top.
+        print(out, [[l, hi], [r, hi], [r - 0.002, lo + 0.002], [x0, lo], [l + 0.002, lo + 0.002]], at(0.0074), '#11151c', m, 1, 0.02);
+      }
+      if (glasses === 3) {
+        // Round rims: a ring of eight short pieces.
+        const ring = (k: number, rad: number): [number, number] => [x0 + Math.cos((k / 8) * TAU + Math.PI / 8) * rad, -0.0025 + Math.sin((k / 8) * TAU + Math.PI / 8) * rad];
+        for (let k = 0; k < 8; k++) print(out, [ring(k, half), ring(k + 1, half), ring(k + 1, half - t), ring(k, half - t)], at(0.008), frame, m, 0, 0);
+      } else {
+        for (const [u0, v0, u1, v1] of [[l, hi - t, r, hi], [l, lo, r, lo + t], [l, lo, l + t, hi], [r - t, lo, r, hi]]) {
+          print(out, rect(u0, v0, u1, v1), at(0.008), frame, m, 1, 0);
+        }
+      }
+      const rim = angleAcross(head, side * (eyeX + half), 0.002, true);
+      const ear = side > 0 ? -0.12 : Math.PI + 0.12;
+      band(out, head, Math.min(rim, ear), Math.max(rim, ear), () => 0.0005, () => 0.0005 + t + 0.0005, frame, 6, 1, 0.005, m);
+    }
+    print(out, rect(-(eyeX - 0.021), 0.003, eyeX - 0.021, 0.003 + t), at(0.0095), frame, m, 1, 0);
+  }
+  if (d.cap !== null) buildCap(out, head, d.cap, d.capTrim, hairBulk(hair, woman) + 0.006, m);
 }
 
 // ---- A man's build, and a woman's ------------------------------------------------------
@@ -1482,30 +1874,35 @@ const WOMAN: Shapes = {
   frame: 'woman',
   shirt: {
     ...reshape(SHIRT, (r) => {
-      const k = r.z <= -0.06 ? 1.05 : r.z < 0.25 ? 0.88 : 0.9;
-      return { w: r.w * k, f: r.f * (r.z > -0.06 && r.z < 0.25 ? 0.92 : 1), b: r.b * 0.95 };
+      // Out at the hips, in at the waist, a little narrower across the chest and the shoulders.
+      // Its hem always over the top of her shorts, all round.
+      const k = r.z <= -0.1 ? 1.1 : r.z <= -0.06 ? 1.04 : r.z < 0.08 ? 0.83 : r.z < 0.2 ? 0.8 : r.z < 0.4 ? 0.87 : r.z < 0.52 ? 0.88 : 0.84;
+      const waist = r.z > -0.06 && r.z < 0.22;
+      return { w: r.w * k, f: r.f * (waist ? 0.88 : 1), b: r.b * (waist ? 0.9 : r.z <= -0.06 ? 1.16 : 0.95) };
     }),
-    // The bust, and the shoulder blades.
+    // The bust, round and a little lifted, and the shoulder blades.
     shape: (p, a, z) => {
       const x = Math.abs(p.x);
-      if (Math.sin(a) > 0) p.y += 0.028 * bump(z, 0.26, 0.45) * bump(x, -0.01, 0.14);
+      if (Math.sin(a) > 0) p.y += 0.036 * bump(z, 0.24, 0.43) * bump(x, -0.008, 0.138);
       else p.y -= 0.006 * bump(z, 0.28, 0.5) * bump(x, 0.02, 0.15);
     },
   },
   collar: slim(COLLAR, 0.88),
   // Cut high between the legs, so the legs' hems hang below it.
   shorts: {
-    rings: [R(-0.092, 0.1, 0.07, 0.078, 0, 2.4), R(-0.07, 0.178, 0.098, 0.118, 0, 2.4), R(-0.03, 0.193, 0.104, 0.132, 0, 2.4), R(0.02, 0.182, 0.101, 0.128, 0, 2.4), R(0.1, 0.143, 0.095, 0.098, 0, 2.4)],
+    // Wider through the hips than a man's, the waist drawn in above them.
+    // (The shirt's hem covers it down to -0.05.)
+    rings: [R(-0.092, 0.108, 0.07, 0.082, 0, 2.4), R(-0.07, 0.2, 0.1, 0.126, 0, 2.4), R(-0.03, 0.2, 0.104, 0.13, 0, 2.4), R(0.02, 0.184, 0.1, 0.122, 0, 2.4), R(0.1, 0.14, 0.09, 0.09, 0, 2.4)],
     shape: (p, a, z) => {
-      if (Math.sin(a) < 0) p.y -= 0.016 * bump(z, -0.12, 0.05) * bump(Math.abs(p.x), 0.01, 0.17);
+      if (Math.sin(a) < 0) p.y -= 0.02 * bump(z, -0.13, 0.02) * bump(Math.abs(p.x), 0.01, 0.17);
     },
   },
   shortsLeg: { rings: [R(0, 0.088, 0.09, 0.097), R(-0.05, 0.095, 0.097, 0.103), R(-0.108, 0.09, 0.092, 0.096), R(-0.108, 0.083, 0.087, 0.085)] },
   thigh: {
     ...THIGH,
     rings: [
-      R(-0.06, 0.085, 0.088, 0.088),
-      R(-0.16, 0.078, 0.082, 0.079),
+      R(-0.06, 0.096, 0.092, 0.096),
+      R(-0.16, 0.081, 0.084, 0.082),
       R(-0.25, 0.07, 0.075, 0.069),
       R(-0.34, 0.064, 0.072, 0.062),
       R(-0.4, 0.058, 0.065, 0.054),
@@ -1517,23 +1914,32 @@ const WOMAN: Shapes = {
   shin: slim(SHIN, 0.9),
   trouserThigh: slim(TROUSER_THIGH, 0.95),
   trouserShin: slim(TROUSER_SHIN, 0.93),
-  sleeve: slim(SLEEVE, 0.92),
-  upperArm: slim(UPPER_ARM, 0.88),
-  forearm: slim(FOREARM, 0.88),
-  sleeveToElbow: slim(SLEEVE_TO_ELBOW, 0.9),
-  sleeveToWrist: slim(SLEEVE_TO_WRIST, 0.9),
+  // Slight in the arms and over the shoulders: no squared-off caps.
+  sleeve: reshape(slim(SLEEVE, 0.8), (r) => (r.z > 0 ? { z: r.z * 0.45 } : {})),
+  upperArm: slim(UPPER_ARM, 0.82),
+  forearm: slim(FOREARM, 0.85),
+  sleeveToElbow: slim(SLEEVE_TO_ELBOW, 0.84),
+  sleeveToWrist: slim(SLEEVE_TO_WRIST, 0.86),
   // No Adam's apple.
-  neck: { rings: slim(NECK, 0.86).rings },
+  neck: { rings: slim(NECK, 0.8).rings },
   head: {
-    ...reshape(HEAD, (r) => (r.z < -0.08 ? { w: r.w * 0.88, b: r.b * 0.93 } : r.z < -0.03 ? { w: r.w * 0.93, b: r.b * 0.95 } : {})),
+    ...reshape(HEAD, (r) => {
+      // The lower face a little shorter, the jaw narrowing in a soft V to a small chin.
+      const z = r.z < -0.06 ? -0.06 + (r.z + 0.06) * 0.92 : r.z;
+      if (r.z < -0.095) return { z, w: r.w * 0.76, f: r.f * 0.97, b: r.b * 0.9 };
+      if (r.z < -0.075) return { z, w: r.w * 0.84, f: r.f * 0.98, b: r.b * 0.92 };
+      if (r.z < -0.05) return { z, w: r.w * 0.9, b: r.b * 0.95 };
+      if (r.z < -0.02) return { w: r.w * 0.95, b: r.b * 0.97 };
+      return { w: r.w * 0.98 };
+    }),
     shape: (p, a, z) => {
       const off = fromFront(a);
-      // Cheekbones and the point of the chin, softer; no ridge over the brow, no angle at the jaw.
-      pushOut(p, a, 0.004 * bump(off, 0.45, 1.35) * bump(z, -0.06, -0.012));
-      if (off < 0.5) p.y += 0.003 * bump(z, -0.125, -0.095);
+      // Round, high cheeks; no ridge over the brow, no angle at the jaw; the chin small and soft.
+      pushOut(p, a, 0.005 * bump(off, 0.25, 1.2) * bump(z, -0.058, -0.012));
+      if (off < 0.5) p.y += 0.002 * bump(z, -0.12, -0.092);
     },
   },
-  shoulder: 0.9, hand: 0.9, foot: [0.9, 0.92], headSize: 0.96,
+  shoulder: 0.74, hand: 0.88, foot: [0.9, 0.92], headSize: 0.95,
 };
 
 // ---- The body ------------------------------------------------------------------------
@@ -1570,6 +1976,104 @@ export interface PlayerBuild {
   materials?: BodyMaterials;
   /** Whether the body is shaded by its own shadow, or only casts one. Absent: shaded. */
   selfShadow?: boolean;
+  /** A coach's build, face and what he has on besides; its beard and glasses win over the two above. */
+  details?: Partial<CoachDetails>;
+}
+
+/** Round the neck: a lanyard and its badge, a whistle on a cord, a scarf. */
+function buildNeckwear(out: Facets, s: Shapes, d: CoachDetails): void {
+  const front = (lift: number): Placer => (u, v) => onSurface(s.shirt, angleAcross(s.shirt, u, v, true), v, lift);
+  const cord = (from: number, to: number, x: number, w: number, colour: string, lift: number): void => {
+    for (const side of [1, -1]) {
+      print(out, [[side * from - w, 0.548], [side * from + w, 0.548], [side * x + w, to], [side * x - w, to]], front(lift), colour, IDENTITY, 2, 0.02);
+    }
+    // Round the back of the neck.
+    band(out, s.shirt, Math.PI * 1.08, Math.PI * 1.92, () => 0.536, () => 0.536 + w * 2, colour, 10, 1, lift - 0.002);
+  };
+  if (d.whistle) {
+    cord(0.046, 0.37, 0.004, 0.0028, '#20242b', 0.0072);
+    const [p] = onSurface(s.shirt, angleAcross(s.shirt, 0, 0.35, true), 0.35, 0.012);
+    blob(out, p.x, p.y, p.z, 0.011, 0.009, 0.017, '#c9ced6', 8, 4);
+    blob(out, p.x, p.y + 0.002, p.z - 0.017, 0.006, 0.007, 0.006, '#9aa1ab', 6, 3);
+  }
+  if (d.lanyard !== null) {
+    cord(0.056, 0.3, 0.014, 0.006, d.lanyard, 0.0078);
+    print(out, rect(-0.042, 0.19, 0.042, 0.3), front(0.0088), '#eef1f5', IDENTITY, 2, 0.01);
+    print(out, rect(-0.042, 0.28, 0.042, 0.3), front(0.0096), d.lanyard, IDENTITY, 1, 0.01);
+    print(out, rect(-0.032, 0.214, -0.008, 0.262), front(0.0096), '#8d97a6', IDENTITY, 1, 0.01);
+    for (const z of [0.25, 0.232]) print(out, rect(0.0, z, 0.032, z + 0.006), front(0.0096), '#3a4352', IDENTITY, 0, 0);
+  }
+  if (d.scarf !== null) {
+    const main = d.scarf;
+    const stripe = d.scarfStripe;
+    // Wound round the neck, in bands of its colours.
+    loft(out, {
+      rings: [
+        R(0.5, 0.094, 0.082, 0.084, 0, 2.3), R(0.515, 0.108, 0.094, 0.094, 0, 2.3), R(0.55, 0.106, 0.094, 0.092, 0, 2.3),
+        R(0.585, 0.098, 0.088, 0.088, -0.002, 2.3), R(0.605, 0.088, 0.078, 0.08, -0.004, 2.3), R(0.605, 0.07, 0.062, 0.066, -0.004, 2.2),
+      ],
+      around: 16, vary: 0.06, colour: (i) => (i === 2 ? stripe : main),
+    });
+    // Its two ends hanging down the front, striped, a fringe at the bottom.
+    for (const [x0, x1, low] of [[-0.082, -0.042, 0.2], [0.024, 0.062, 0.26]] as const) {
+      const steps = 6;
+      for (let k = 0; k < steps; k++) {
+        const top = 0.53 - ((0.53 - low) * k) / steps;
+        const bottom = 0.53 - ((0.53 - low) * (k + 1)) / steps;
+        print(out, rect(x0, bottom, x1, top), front(0.013 - k * 0.0006), k % 3 === 1 ? stripe : main, IDENTITY, 1, 0.04);
+      }
+      for (let f = 0; f < 5; f++) {
+        const x = x0 + ((x1 - x0) * (f + 0.5)) / 5;
+        print(out, rect(x - 0.0025, low - 0.018, x + 0.0025, low + 0.001), front(0.0095), shade(main, 0.85), IDENTITY, 0, 0);
+      }
+    }
+  }
+}
+
+/** A watch round the wrist — over the cuff if the sleeves are long — its face on the back of the wrist. */
+function buildWatch(out: Facets, s: Shapes, metal: string, o: Outfit | undefined, m: Matrix4): void {
+  const z = -0.248;
+  const arm = o?.longSleeves === true ? s.sleeveToWrist : s.forearm;
+  const at = (dz: number, k: number): Ring => {
+    const r = ringAt(arm.rings, z + dz);
+    return { ...r, w: r.w + k, f: r.f + k, b: r.b + k };
+  };
+  const black = lightness(metal) < 0.2;
+  const strap = black ? '#15171b' : shade(metal, 0.9);
+  loft(out, { rings: [at(0.011, 0.0025), at(0.011, 0.0045), at(-0.011, 0.0045), at(-0.011, 0.0025)], around: 12, colour: strap, vary: 0.05 }, m);
+  const r = at(0, 0.0045);
+  blob(out, r.x + r.w + 0.003, r.y, z, 0.0045, 0.0145, 0.0145, black ? '#2a2e35' : metal, 10, 4, m);
+  blob(out, r.x + r.w + 0.006, r.y, z, 0.002, 0.011, 0.011, '#0f131a', 10, 3, m);
+}
+
+/** A clipboard held by its top edge at the side, its papers facing out, the clip at the top. */
+function buildClipboard(out: Facets, m: Matrix4): void {
+  box(out, new Vector3(-0.024, 0.04, -0.205), new Vector3(0.004, 0.112, 0.16), '#3a2c20', m, 0.02);
+  box(out, new Vector3(-0.0195, 0.04, -0.215), new Vector3(0.0008, 0.1, 0.142), '#f1f2ee', m, 0.01);
+  for (let k = 0; k < 6; k++) box(out, new Vector3(-0.0185, 0.03 - (k % 2) * 0.02, -0.12 - k * 0.035), new Vector3(0.0004, 0.06 - (k % 2) * 0.02, 0.0018), '#8b96a8', m, 0);
+  box(out, new Vector3(-0.022, 0.04, -0.062), new Vector3(0.007, 0.036, 0.014), '#b9bfc8', m, 0.02);
+}
+
+/** Change a joint's own shapes (not those of the joints under it) point by point. */
+function warp(g: Group, f: (v: Vector3) => void): void {
+  const v = new Vector3();
+  for (const o of g.children) {
+    if (!(o instanceof Mesh)) continue;
+    const p = o.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      f(v);
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    p.needsUpdate = true;
+    o.geometry.computeVertexNormals();
+    o.geometry.computeBoundingSphere();
+  }
+}
+
+/** Thicker or thinner round a joint's bone: its own shapes, scaled across it. */
+function girthOf(g: Group, kx: number, ky = kx): void {
+  for (const o of g.children) if (o instanceof Mesh) o.scale.set(kx, ky, 1);
 }
 
 /** The collarbones' pivot above the small of the back: the shoulders shrug from here. */
@@ -1608,12 +2112,14 @@ export function buildVolleyballPlayer(colours: PlayerColours = KIT_FOUR, build: 
   const s = build.frame === 'woman' ? WOMAN : MAN;
   const outfit = build.outfit;
   const trousers = outfit !== undefined;
+  const d: CoachDetails = { ...PLAIN, beard: build.beard ?? 0, glasses: build.glasses === true ? 1 : 0, ...build.details };
   const hipsF = facets();
   buildHips(hipsF, s, colours, trousers);
   dress(hips, hipsF, body, true, receive);
   const torsoF = facets();
   if (outfit === undefined) buildTorso(torsoF, s, colours, build.number ?? 4);
   else buildTop(torsoF, s, colours, outfit);
+  buildNeckwear(torsoF, s, d);
   dress(torso, torsoF, body, true, receive);
   const neckF = facets();
   loft(neckF, { ...s.neck, around: 12, colour: colours.skin, vary: 0.04, end: 0.01 });
@@ -1621,7 +2127,7 @@ export function buildVolleyballPlayer(colours: PlayerColours = KIT_FOUR, build: 
   const headF = facets();
   const inkF = facets();
   const woman = s.frame === 'woman';
-  buildHead(headF, inkF, s, colours, build.hair ?? (woman ? 0 : 1), woman ? 0 : build.beard ?? 0, build.glasses === true);
+  buildHead(headF, inkF, s, colours, build.hair ?? (woman ? 0 : 1), d);
   dress(head, headF, body, true, receive);
   dress(head, inkF, ink, false, false);
 
@@ -1640,11 +2146,19 @@ export function buildVolleyballPlayer(colours: PlayerColours = KIT_FOUR, build: 
     const parts: Array<[Group, (f: Facets) => void]> = [
       [shoulder, (f) => buildShoulder(f, s, colours, side)],
       [upperArm, (f) => buildUpperArm(f, s, colours, mirror, outfit)],
-      [forearm, (f) => buildForearm(f, s, colours, mirror, outfit)],
-      [hand, (f) => buildHand(f, s, colours, mirror)],
+      [forearm, (f) => {
+        buildForearm(f, s, colours, mirror, outfit);
+        // The watch on the left wrist.
+        if (side < 0 && d.watch !== null) buildWatch(f, s, d.watch, outfit, mirror);
+      }],
+      [hand, (f) => {
+        buildHand(f, s, colours, mirror);
+        // The clipboard in the right hand.
+        if (side > 0 && d.clipboard) buildClipboard(f, mirror);
+      }],
       [thigh, (f) => buildThigh(f, s, colours, mirror, side < 0, outfit)],
       [shin, (f) => buildShin(f, s, colours, mirror, outfit)],
-      [foot, (f) => buildFoot(f, s, colours, mirror, !trousers)],
+      [foot, (f) => buildFoot(f, s, colours, mirror, !trousers || outfit?.trainers === true)],
     ];
     for (const [g, make] of parts) {
       const f = facets();
@@ -1655,8 +2169,51 @@ export function buildVolleyballPlayer(colours: PlayerColours = KIT_FOUR, build: 
   };
 
   const player: VolleyballPlayer = { root, joints: { hips, torso, neck, head, right: limbs(1), left: limbs(-1) } };
+  shapeBody(player, d);
   tPose(player);
   return player;
+}
+
+/**
+ * A coach's build on the body: heavier or lighter all round, a belly out in front, broader
+ * shoulders, more muscle in the arms — the trunk's shapes pushed about, the limbs' thickened round
+ * their bones, the arms set out to the shoulders' new width.
+ */
+function shapeBody(player: VolleyballPlayer, d: CoachDetails): void {
+  const G = d.girth;
+  if (G === 1 && d.belly === 0 && d.shoulders === 1 && d.muscle === 1) return;
+  const j = player.joints;
+  // Up the trunk (`z` from the small of the back): fuller everywhere, less so into the neck; broader at the shoulders.
+  const across = (z: number): number => {
+    const g = 1 + (G - 1) * (1 - 0.55 * smooth(z, 0.48, 0.57));
+    return g * (1 + (d.shoulders - 1) * smooth(z, 0.12, 0.42) * (1 - smooth(z, 0.5, 0.58)));
+  };
+  const deep = (z: number): number => (1 + (G - 1) * (1 - 0.55 * smooth(z, 0.48, 0.57))) * (1 + (d.muscle - 1) * 0.25 * bump(z, 0.2, 0.5));
+  const trunk = (v: Vector3, z: number): void => {
+    const belly = d.belly * bump(z, -0.24, 0.34);
+    v.x *= across(z) * (1 + belly * 1.6);
+    v.y *= deep(z);
+    if (v.y > 0) v.y += belly * Math.max(0, 1 - (v.x / (0.21 * G)) ** 2);
+  };
+  warp(j.torso, (v) => trunk(v, v.z));
+  warp(j.hips, (v) => trunk(v, v.z - BONES.spine));
+  girthOf(j.neck, 1 + (G - 1) * 0.5);
+  girthOf(j.head, 1 + (G - 1) * 0.22, 1 + (G - 1) * 0.15);
+  // The arms out to where the shoulders now are.
+  const wide = across(BONES.shoulderUp);
+  const arm = d.muscle * (1 + (G - 1) * 0.85);
+  for (const [side, l] of [[1, j.right], [-1, j.left]] as const) {
+    l.upperArm.position.x = side * (BONES.shoulderOut * wide - 0.05);
+    for (const o of l.shoulder.children) {
+      if (!(o instanceof Mesh)) continue;
+      o.position.x = side * BONES.shoulderOut * (wide - 1);
+      o.scale.setScalar(1 + (arm - 1) * 0.7);
+    }
+    girthOf(l.upperArm, arm);
+    girthOf(l.forearm, 1 + (arm - 1) * 0.75);
+    girthOf(l.thigh, 1 + (G - 1) * 0.9);
+    girthOf(l.shin, 1 + (G - 1) * 0.55);
+  }
 }
 
 /** Every joint back to the T-pose: straight up, arms out level with the palms down, the feet a little apart and flat. */
@@ -1702,12 +2259,14 @@ export function coloursFor(look: Look): PlayerColours {
   const number = Math.abs(lightness(look.trim) - lightness(shirt)) > 0.28 ? look.trim : light ? '#10151d' : '#ffffff';
   const coach = look.trousers === true;
   const shoe = look.shoes ?? (coach ? '#15181e' : look.kit.shirt);
+  // Trainers: white socks and soles, as the players'; smart shoes, dark ones.
+  const trainers = look.details?.trainers === true;
   return {
     ...KIT_FOUR,
     shirt, shorts: look.kit.shorts, trim: look.trim, number, shoe,
-    ...(coach ? { socks: '#1b1e24', sole: lightness(shoe) > 0.5 ? KIT_FOUR.sole : '#0d0f13', outsole: '#0d0f13' } : {}),
+    ...(coach && !trainers ? { socks: '#1b1e24', sole: lightness(shoe) > 0.5 ? KIT_FOUR.sole : '#0d0f13', outsole: '#0d0f13' } : {}),
     skin: look.skin,
-    lips: womanOf(look) ? mix(look.skin, '#a8394a', 0.42) : mix(look.skin, '#8a3b32', 0.3),
+    lips: womanOf(look) ? mix(look.skin, '#b23a56', 0.55) : mix(look.skin, '#8a3b32', 0.3),
     hair: look.hair,
     brows: mix(look.hair, '#000000', 0.3),
     iris: look.eyes ?? '#4a2c18',
@@ -1717,7 +2276,10 @@ export function coloursFor(look: Look): PlayerColours {
 /** A coach's clothes, from his look: trousers mean a coach's, a polo unless the front says otherwise. */
 function outfitOf(look: Look): Outfit | undefined {
   if (look.trousers !== true) return undefined;
-  return { kind: look.front?.kind ?? 'polo', longSleeves: look.longSleeves === true, shirt: look.front?.shirt ?? '#f4f6f8', tie: look.front?.tie ?? null };
+  return {
+    kind: look.front?.kind ?? 'polo', longSleeves: look.longSleeves === true, shirt: look.front?.shirt ?? '#f4f6f8', tie: look.front?.tie ?? null,
+    shorts: look.details?.shorts === true, trainers: look.details?.trainers === true,
+  };
 }
 
 /** A woman's frame whatever the game is, if the look says so; else the game's. */
@@ -1730,6 +2292,8 @@ function keyOf(look: Look): string {
   return [
     look.libero ? look.kit.libero : look.kit.shirt, look.kit.shorts, look.trim, look.number, look.skin, look.hair,
     look.hairStyle, look.eyes, look.shoes, look.beard, look.glasses, womanOf(look), JSON.stringify(outfitOf(look) ?? null),
+    // His height only scales him: no need to build him again for it.
+    JSON.stringify({ ...look.details, stature: undefined }),
   ].join('|');
 }
 
@@ -1753,10 +2317,13 @@ export class CourtPlayer implements Person {
   private model: VolleyballPlayer;
   private key: string;
   private alpha = 1;
+  /** His height against the usual, for a coach made taller or shorter. */
+  private stature: number;
 
   constructor(look: Look) {
     this.root.add(this.tip);
     this.key = keyOf(look);
+    this.stature = look.details?.stature ?? 1;
     this.model = this.build(look);
   }
 
@@ -1773,10 +2340,11 @@ export class CourtPlayer implements Person {
     const model = buildVolleyballPlayer(coloursFor(look), {
       number: look.number,
       frame: womanOf(look) ? 'woman' : 'man',
-      hair: Math.max(0, Math.min(2, Math.round(look.hairStyle))) as HairStyle,
+      hair: Math.max(0, Math.min(10, Math.round(look.hairStyle))),
       beard: look.beard ?? 0,
       glasses: look.glasses === true,
       outfit: outfitOf(look),
+      details: look.details,
       materials: this.materials,
       selfShadow: false,
     });
@@ -1786,6 +2354,7 @@ export class CourtPlayer implements Person {
 
   /** A new kit, or a new face: the body is built again — its colours are in its shapes. */
   restyle(look: Look): void {
+    this.stature = look.details?.stature ?? 1;
     const key = keyOf(look);
     if (key === this.key) return;
     this.key = key;
@@ -1800,7 +2369,7 @@ export class CourtPlayer implements Person {
     const j = this.model.joints;
     this.root.position.set(b.x, b.y, b.lift);
     this.root.rotation.set(0, 0, b.yaw);
-    this.root.scale.setScalar(b.scale);
+    this.root.scale.setScalar(b.scale * this.stature);
     this.tip.position.z = r.root.rise;
     this.tip.rotation.set(r.root.pitch, r.root.roll, 0);
     j.hips.position.set(0, r.pelvis.y, r.pelvis.z);

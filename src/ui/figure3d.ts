@@ -24,6 +24,7 @@
  * are built once per kind of body and shared.
  */
 
+import type { CoachDetails, OutfitKind } from './volleyballPlayer3d.ts';
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, Color, CylinderGeometry, DoubleSide, Euler, Group,
   LatheGeometry, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry,
@@ -61,7 +62,7 @@ export interface Look {
   longSleeves?: boolean;
   /** What is on the front of the top, for a coach: a jacket's lapels over a shirt and tie, a buttoned
    *  shirt and tie, a tracksuit's zip, a polo's buttons. No pattern or side panels then. */
-  front?: { kind: 'jacket' | 'shirt' | 'zip' | 'polo'; shirt?: string; tie?: string | null };
+  front?: { kind: OutfitKind; shirt?: string; tie?: string | null };
   /** None, stubble, or a full beard. */
   beard?: 0 | 1 | 2;
   /** The irises' colour. Absent: brown. */
@@ -69,6 +70,8 @@ export interface Look {
   glasses?: boolean;
   /** The shoes' colour, if not the usual. */
   shoes?: string;
+  /** A coach's build, face, facial hair and what he has on besides (volleyballPlayer3d.ts); absent: as anyone. */
+  details?: Partial<CoachDetails>;
 }
 
 // ---- Shaping -------------------------------------------------------------------------

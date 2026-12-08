@@ -118,8 +118,25 @@ function PlayerEditor({ p }: { p: number }): JSX.Element {
   const setAttr = (a: AttributeName, v: string): void => {
     const n = num(v, 1, 20);
     if (n === null) return;
-    edit(() => { store.setAttr(p, a, n); refreshAbility(store, p); });
+    edit(() => {
+      const before = store.getAttr(p, a);
+      store.setAttr(p, a, n);
+      // A higher jump is a higher reach: about 3 cm of approach jump a point (2.4 for women).
+      if (a === 'verticalJump') shiftReach((store.getAttr(p, a) - before) * (store.women ? 46 : 58) / 19);
+      refreshAbility(store, p);
+    });
   };
+  /** Move his spike and block reach by `jump` cm of approach jump, keeping a real player's measured reach as the base. */
+  const shiftReach = (jump: number, standing = 0): void => {
+    store.spikeReachCm[p] = Math.round(store.spikeReachCm[p] + standing + jump);
+    store.blockReachCm[p] = Math.round(store.blockReachCm[p] + standing + jump * 0.78);
+  };
+  const setHeight = (n: number): void => edit(() => {
+    // Standing reach is about 1.3 times his height.
+    shiftReach(0, (n - store.heightCm[p]) * 1.302);
+    store.heightCm[p] = n;
+    refreshAbility(store, p);
+  });
   return (
     <Card
       title={<span className="ed-title"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={24} /> {store.fullName(p)}</span>}
@@ -143,7 +160,7 @@ function PlayerEditor({ p }: { p: number }): JSX.Element {
             onChange={(v) => edit(() => { store.nation[p] = v; })} />
         </label>
         <Field label="Height (cm)" type="number" min={160} max={225} value={store.heightCm[p]}
-          onCommit={(v) => { const n = num(v, 160, 225); if (n !== null) edit(() => { store.heightCm[p] = n; }); }} />
+          onCommit={(v) => { const n = num(v, 160, 225); if (n !== null) setHeight(n); }} />
         <Field label="Potential" type="number" min={1} max={2000} value={store.potentialAbility[p]}
           onCommit={(v) => { const n = num(v, store.currentAbility[p], 2000); if (n !== null) edit(() => { store.potentialAbility[p] = n; }); }} />
         <label className="ed-field">

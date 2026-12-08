@@ -542,7 +542,8 @@ export interface ManagerProfile {
 
 /** What the manager wears on the touchline, and looks like. Colours are CSS hex; 'club' is the club's own. */
 export interface ManagerLook {
-  outfit: 'suit' | 'tracksuit' | 'polo' | 'shirt';
+  /** Suit, shirt and tie, tracksuit, polo; since Dec 2026 also a T-shirt, a jumper, a hoodie, the club's playing kit. */
+  outfit: 'suit' | 'tracksuit' | 'polo' | 'shirt' | 'tee' | 'jumper' | 'hoodie' | 'kit';
   /** The jacket, the tracksuit top or the polo. */
   top: string;
   /** Under a suit, or the shirt itself. */
@@ -553,10 +554,58 @@ export interface ManagerLook {
   /** Index into the skin tones, lightest first. */
   skin: number;
   hair: string;
-  /** Men: cropped, short, shaved. Women: a ponytail, a bun, a bob. */
+  /** An index into coachLook.ts's HAIR_STYLES for the frame: 0-2 as they always were (men cropped, short,
+   *  shaved; women a ponytail, a bun, a bob), the rest added since. */
   hairStyle: number;
-  beard: 0 | 1 | 2;
+  /** None, stubble, full; since Dec 2026 also a goatee, a chin strap, short boxed, long. */
+  beard: number;
   glasses: boolean;
+  // ---- From the fuller look editor (Dec 2026). Every one may be missing from an older save:
+  // coachLook.ts's `fullLook` fills them in from the defaults.
+  /** Height, cm. */
+  height?: number;
+  /** Weight, kg. */
+  weight?: number;
+  /** 0 slim, 1 average, 2 athletic, 3 stocky. */
+  build?: number;
+  /** The skin as a colour, from the finer list; absent: the old `skin` index. */
+  skinTone?: string;
+  /** 0 oval, 1 round, 2 square, 3 long, 4 heart. */
+  faceShape?: number;
+  /** Fine adjustments, each -1 to 1 about the face's own. */
+  faceWidth?: number;
+  jaw?: number;
+  chin?: number;
+  eyeColour?: string;
+  eyeSize?: number;
+  eyeSpacing?: number;
+  /** 0 natural, 1 straight, 2 arched, 3 thick, 4 thin, 5 bushy. */
+  brows?: number;
+  /** Null: the hair's own. */
+  browColour?: string | null;
+  noseWidth?: number;
+  noseLength?: number;
+  noseBridge?: number;
+  mouthWidth?: number;
+  lips?: number;
+  earSize?: number;
+  earsOut?: number;
+  /** 0 none, 1 classic, 2 pencil, 3 handlebar, 4 horseshoe. */
+  moustache?: number;
+  /** Null: the hair's own colour. */
+  facialHair?: string | null;
+  legs?: 'trousers' | 'shorts';
+  footwear?: 'smart' | 'trainers';
+  /** With `glasses`: 1 thin, 2 thick, 3 round, 4 sunglasses. */
+  glassesStyle?: number;
+  glassesColour?: string;
+  /** Each worn in this colour ('club' the club's), or null for not at all. */
+  cap?: string | null;
+  watch?: string | null;
+  lanyard?: string | null;
+  scarf?: string | null;
+  whistle?: boolean;
+  clipboard?: boolean;
 }
 
 /** A manager profile for headless call sites (CLI/calibration) with no real user. */

@@ -123,8 +123,11 @@ export function computeCurrentAbility(store: PlayerStore, i: number): number {
 
   // Reach relative to the positional norm, saturating so that extreme height
   // is an advantage but never a substitute for skill.
+  // At the very top the skill closes that gap: a player with every attribute that counts at 20
+  // is a 2000 whatever his reach, while for everyone else the reach still weighs as before.
   const reachDelta = store.spikeReachCm[i] - REACH_NORM[pos];
-  const reachScore = Math.tanh(reachDelta / 22) * 0.5 + 0.5;
+  const rawReach = Math.tanh(reachDelta / 22) * 0.5 + 0.5;
+  const reachScore = rawReach + (1 - rawReach) * attrScore ** 12;
 
   const combined = attrScore * (1 - REACH_WEIGHT) + reachScore * REACH_WEIGHT;
   return Math.round(Math.max(0, Math.min(1, combined)) * 2000);
