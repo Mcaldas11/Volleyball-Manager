@@ -8,7 +8,7 @@
  * stays, and plays, where he is.
  */
 
-import type { LoanPlayingTime } from './loans.ts';
+import type { LoanBuyClause, LoanPlayingTime } from './loans.ts';
 import { DAYS_PER_SEASON, nextTransferWindow, transferWindowOn, type World } from './world.ts';
 
 export interface PendingMove {
@@ -30,6 +30,8 @@ export interface PendingMove {
   wageShare: number;
   /** Loans: the playing time the borrowing club has promised. */
   playingTime?: LoanPlayingTime;
+  /** Loans: a price agreed on him, an option or an obligation to buy. */
+  buyClause?: LoanBuyClause;
   /** A pre-contract: he joins on a free when his contract runs out (see preContracts.ts). */
   preContract?: boolean;
 }

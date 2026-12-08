@@ -8,6 +8,7 @@
  * UI it cannot be tested headlessly or run in a fifty-season career.
  */
 
+import { triggerBuyClause } from '../engine/world/loanClauses.ts';
 import { recommendBlock, recommendToSeniorCoach, type RecommendKind } from '../engine/world/under21Recommend.ts';
 import { letUnder21PlayerGo, under21RenewalIsMine } from '../engine/world/under21Contracts.ts';
 import { askForFirstTeamJob, firstTeamAskBlock } from '../engine/world/career.ts';
@@ -124,7 +125,7 @@ import {
 } from '../engine/world/deals.ts';
 import {
   coachRequests, coachTalkBlock, loanOf, loansOutOf, loanStarters, MAX_SQUAD, recallFromLoan as recallPlayer,
-  renewalRoom, requestLoanReport, squadSize, talkToLoanCoach, wageBill, wageRoom,
+  renewalRoom, requestLoanReport, squadSize, type LoanBuyClause, talkToLoanCoach, wageBill, wageRoom,
   type CoachTalkResult, type Loan, type LoanPlayingTime,
 } from '../engine/world/loans.ts';
 import {
@@ -333,6 +334,9 @@ export interface Negotiation {
   loanShare: number;
   /** Loan talks: the playing time you promise him. */
   loanPlayingTime: LoanPlayingTime;
+  /** Loan talks: a price on him, none, an option or an obligation to buy, and the fee. */
+  loanClause: LoanClauseKind;
+  loanClauseFee: number;
   /** Terms: the small print — see contractTerms.ts. 0 is none. */
   termsAppearance: number;
   termsTitleBonus: number;
@@ -406,6 +410,8 @@ export interface IncomingOfferReview {
   /** Loan offers: the terms being drafted to ask them for. */
   counterShare: number;
   counterPlayingTime: LoanPlayingTime;
+  counterClause: LoanClauseKind;
+  counterClauseFee: number;
   message: string | null;
   expiresOnDay: number;
 }
@@ -788,6 +794,17 @@ function backupDue(id: string): boolean {
 
 /** Rallies between one shout from the touchline and the next. */
 export const SHOUT_COOLDOWN = 6;
+
+/** A loan's price on the player, as the forms pick it. */
+export type LoanClauseKind = 'none' | 'option' | 'obligation';
+
+function clauseKind(c: LoanBuyClause | undefined): LoanClauseKind {
+  return c === undefined ? 'none' : c.mandatory ? 'obligation' : 'option';
+}
+
+function toClause(kind: LoanClauseKind, fee: number): LoanBuyClause | undefined {
+  return kind === 'none' || fee <= 0 ? undefined : { fee, mandatory: kind === 'obligation' };
+}
 
 class Game {
   world: World | null = null;
@@ -6755,7 +6772,9 @@ class Game {
         ? `${name} has already agreed to join, he arrives on ${this.dateLabelForDay(move.movesOn)}.`
         : `${name} has already agreed a move to ${world.clubs[move.toClubId]?.name ?? 'another club'}.`;
     }
-    if (loanOf(world, playerIdx) !== undefined) return `${name} is on loan, he can't move until he is back at his club.`;
+    const loan = loanOf(world, playerIdx);
+    // On loan here: his club can be asked to sell him to you.
+    if (loan !== undefined && loan.loanClubId !== club.id) return `${name} is on loan, he can't move until he is back at his club.`;
     return null;
   }
 
@@ -6800,6 +6819,8 @@ class Game {
       termsYears: t.lastOffer.years,
       loanShare: t.lastOffer.wageShare ?? 0.5,
       loanPlayingTime: t.lastOffer.playingTime ?? 'rotation',
+      loanClause: clauseKind(t.lastOffer.buyClause),
+      loanClauseFee: t.lastOffer.buyClause?.fee ?? Math.round((this.world?.players.value[t.playerIdx] ?? 0) / 5000) * 5000,
       termsAppearance: t.lastOffer.appearanceBonus ?? 0,
       termsTitleBonus: t.lastOffer.titleBonus ?? 0,
       termsClause: t.lastOffer.releaseClause ?? 0,
@@ -6836,7 +6857,8 @@ class Game {
       this.emit();
       return;
     }
-    if (squadSize(world, club) >= MAX_SQUAD) {
+    // A loanee bought by the club he plays for takes no new place in the squad.
+    if (squadSize(world, club) >= MAX_SQUAD && loanOf(world, playerIdx)?.loanClubId !== club.id) {
       this.notice = 'The squad is full, release a player first.';
       this.emit();
       return;
@@ -7057,6 +7079,32 @@ class Game {
     this.emit();
   }
 
+  /** A price on a player you want on loan: none, an option or an obligation to buy, and the fee. */
+  setLoanClause(change: { kind?: LoanClauseKind; fee?: number }): void {
+    if (this.negotiation === null) return;
+    if (change.kind !== undefined) this.negotiation.loanClause = change.kind;
+    if (change.fee !== undefined) this.negotiation.loanClauseFee = Math.max(0, Math.round(change.fee));
+    this.negotiation.message = null;
+    this.emit();
+  }
+
+  /** Loan offers: the price on him to ask them for. */
+  setCounterClause(change: { kind?: LoanClauseKind; fee?: number }): void {
+    if (this.incomingOffer === null) return;
+    if (change.kind !== undefined) this.incomingOffer.counterClause = change.kind;
+    if (change.fee !== undefined) this.incomingOffer.counterClauseFee = Math.max(0, Math.round(change.fee));
+    this.incomingOffer.message = null;
+    this.emit();
+  }
+
+  /** Pay the clause in the loan of a player on loan at your club, and sign him. */
+  triggerBuyClause(playerIdx: number): void {
+    const world = this.world;
+    if (world === null) return;
+    this.notice = triggerBuyClause(world, playerIdx);
+    this.emit();
+  }
+
   /** The playing time to promise a player you want on loan. */
   setLoanPlayingTime(playingTime: LoanPlayingTime): void {
     if (this.negotiation === null) return;
@@ -7080,7 +7128,15 @@ class Game {
       this.emit();
       return;
     }
-    const due = submitOffer(world, t, { ...t.lastOffer, wageShare: n.loanShare, playingTime: n.loanPlayingTime });
+    const buyClause = toClause(n.loanClause, n.loanClauseFee);
+    if (buyClause?.mandatory === true && buyClause.fee > club.finances.transferBudget + Math.max(0, club.finances.balance)) {
+      n.message = 'The club could never find that much by the end of the loan.';
+      this.emit();
+      return;
+    }
+    const due = submitOffer(world, t, {
+      ...t.lastOffer, wageShare: n.loanShare, playingTime: n.loanPlayingTime, buyClause,
+    });
     this.notice = `Loan request sent to ${lender.name}, they will reply by ${this.dateLabelForDay(due)}.`;
     this.negotiation = null;
     this.emit();
@@ -7259,6 +7315,9 @@ class Game {
       counterFee: offer.counterFee ?? offer.fee,
       counterShare: offer.counterLoan?.wageShare ?? offer.loan?.wageShare ?? 0,
       counterPlayingTime: offer.counterLoan?.playingTime ?? offer.loan?.playingTime ?? 'rotation',
+      counterClause: clauseKind(offer.counterLoan?.buyClause ?? offer.loan?.buyClause),
+      counterClauseFee: (offer.counterLoan?.buyClause ?? offer.loan?.buyClause)?.fee ??
+        Math.round(world.players.value[offer.playerIdx] * 1.2 / 5000) * 5000,
       message: null,
       expiresOnDay: offer.expiresOnDay,
     };
@@ -7301,13 +7360,16 @@ class Game {
     const world = this.world;
     const offer = this.reviewedOffer();
     if (n === null || world === null || offer === null || offer.loan === undefined || (offer.status ?? 'open') !== 'open') return;
-    const same = n.counterShare === offer.loan.wageShare && n.counterPlayingTime === (offer.loan.playingTime ?? 'rotation');
+    const buyClause = toClause(n.counterClause, n.counterClauseFee);
+    const was = offer.loan.buyClause;
+    const same = n.counterShare === offer.loan.wageShare && n.counterPlayingTime === (offer.loan.playingTime ?? 'rotation') &&
+      buyClause?.fee === was?.fee && buyClause?.mandatory === was?.mandatory;
     if (same) {
       n.message = 'Those are the terms they have offered, ask for more, or simply accept.';
       this.emit();
       return;
     }
-    const due = counterLoanOffer(world, offer, { wageShare: n.counterShare, playingTime: n.counterPlayingTime });
+    const due = counterLoanOffer(world, offer, { wageShare: n.counterShare, playingTime: n.counterPlayingTime, buyClause });
     const buyer = world.clubs[offer.buyingClubId];
     this.notice = `Your terms have gone to ${buyer?.name ?? 'the club'}, they will answer by ${this.dateLabelForDay(due)}.`;
     this.incomingOffer = null;

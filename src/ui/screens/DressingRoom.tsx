@@ -58,7 +58,15 @@ export function DressingRoomScreen(): JSX.Element {
                 <div key={m.p} className="room-row">
                   <PlayerFace playerId={store.id[m.p]} name={store.fullName(m.p)} size={30} />
                   <div className="room-who">
-                    <span className="player-link" onClick={() => g.select(m.p)}>{store.fullName(m.p)}</span>
+                    <span className="player-link" onClick={() => g.select(m.p)}>{store.fullName(m.p)}
+                      {(() => {
+                        const loan = g.loanOf(m.p);
+                        if (loan === null || loan.loanClubId !== world.userClubId) return null;
+                        return loan.wantsToStay !== undefined
+                          ? <span className="room-loan stay" title="On loan here, and he wants to stay for good: make his club an offer, or take up the option in his loan">Wants to stay</span>
+                          : <span className="room-loan" title="On loan here">On loan</span>;
+                      })()}
+                    </span>
                     <span className="faint">
                       {room.captain === m.p && <span className="room-captain" title="Captain">C</span>}
                       {room.viceCaptain === m.p && <span className="room-captain vice" title="Vice-captain">VC</span>}

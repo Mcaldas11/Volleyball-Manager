@@ -63,6 +63,12 @@ export function IncomingOfferScreen(): JSX.Element | null {
           <span className="gold-text">{Math.round(share * 100)}% of his wage</span> <span className="faint">· {money(Math.round(wage * share))}</span>
         </ContractRow>
         <ContractRow label="You pay">{money(Math.round(wage * (1 - share)))} <span className="faint">of his {money(wage)}</span></ContractRow>
+        <ContractRow label="Buy clause">
+          {offer.loan.buyClause === undefined
+            ? <span className="faint">None</span>
+            : <><span className="gold-text">{offer.loan.buyClause.mandatory ? 'Obligation to buy' : 'Option to buy'} · {money(offer.loan.buyClause.fee)}</span>
+              {' '}<span className="faint">· {offer.loan.buyClause.mandatory ? 'paid on 30 June, he leaves for good' : 'they can pay it any time during the loan'}</span></>}
+        </ContractRow>
         {status === 'open' && <ContractRow label="Expires">{g.dateLabelForDay(n.expiresOnDay)}</ContractRow>}
         <p className="contract-hint">
           He stays your player: he comes back on 30 June, and still counts towards your 16. A loan is for games,
@@ -75,7 +81,10 @@ export function IncomingOfferScreen(): JSX.Element | null {
             <Icon name="clock" size={18} />
             <span>
               <b>Awaiting their answer</b>, due {g.dateLabelForDay(offer.resolvesOn ?? world.day)}. You asked for playing time
-              as a {PLAYING_TIME_NAMES[asked.playingTime].toLowerCase()} and {Math.round(asked.wageShare * 100)}% of his wage.
+              as a {PLAYING_TIME_NAMES[asked.playingTime].toLowerCase()} and {Math.round(asked.wageShare * 100)}% of his wage
+              {asked.buyClause !== undefined
+                ? `, with ${asked.buyClause.mandatory ? 'an obligation' : 'an option'} to buy him for ${money(asked.buyClause.fee)}.`
+                : ', with no buy clause.'}
             </span>
           </div>
         )}
@@ -108,6 +117,23 @@ export function IncomingOfferScreen(): JSX.Element | null {
                   }))}
                 />
               </ContractRow>
+              <ContractRow label="Buy clause">
+                <Dropdown
+                  value={n.counterClause}
+                  onChange={(v) => g.setCounterClause({ kind: v })}
+                  options={[
+                  { value: 'none' as const, label: 'No buy clause' },
+                  { value: 'option' as const, label: 'Option to buy', hint: 'pay it any time during the loan, or never' },
+                  { value: 'obligation' as const, label: 'Obligation to buy', hint: 'paid when the loan ends, he signs for good' },
+                ]}
+                />
+              </ContractRow>
+              {n.counterClause !== 'none' && (
+                <ContractRow label="Clause fee">
+                  <MoneyInput value={n.counterClauseFee} onChange={(v) => g.setCounterClause({ fee: v })} />
+                  <span className="faint"> · valued at {money(store.value[n.playerIdx])}</span>
+                </ContractRow>
+              )}
               <div className="contract-footer">
                 <button className="accent" onClick={() => g.counterLoanOffer()}>
                   <Icon name="transfers" size={14} /> Propose terms

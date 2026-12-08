@@ -21,6 +21,7 @@ import { TRAIT_HINTS, TRAIT_NAMES, traitsOf } from '../../engine/model/traits.ts
 import { NATIONS } from '../../engine/world/nations.ts';
 import { secondNation, tiedNation } from '../../engine/world/internationals.ts';
 import { canRecall, coachTalkBlock, PLAYING_TIME_NAMES } from '../../engine/world/loans.ts';
+import { buyClauseBlock } from '../../engine/world/loanClauses.ts';
 import { appsLabel, averageRating, positionsPlayed, seasonRecords, seasonTotals, type CompetitionRecord } from '../../engine/world/records.ts';
 import { accoladeTitle, playerAccolades } from '../../engine/world/accolades.ts';
 import { STAFF_ROLE_NAMES } from '../../engine/model/staff.ts';
@@ -839,6 +840,14 @@ export function PlayerDetail(): JSX.Element | null {
               <span className="loan-note">
                 <Icon name="swap" size={13} /> On loan from <ClubLink id={loan.parentClubId} short /> until {loanEnds}
                 {loan.playingTime !== undefined && <> · {PLAYING_TIME_NAMES[loan.playingTime].toLowerCase()}</>}
+                {loan.buyClause !== undefined && (
+                  <> · {loan.buyClause.mandatory ? 'obligation' : 'option'} to buy {money(loan.buyClause.fee)}</>
+                )}
+              </span>
+            )}
+            {loan !== null && loan.wantsToStay !== undefined && (
+              <span className="loan-note loan-stay" title={`He is happy at ${world.clubs[loan.loanClubId]?.name ?? 'his loan club'} and wants to stay for good`}>
+                <Icon name="star" size={13} /> Wants to stay at <ClubLink id={loan.loanClubId} short />
               </span>
             )}
             {move !== null && (
@@ -961,6 +970,31 @@ export function PlayerDetail(): JSX.Element | null {
               {lentOut && canRecall(world, p) && (
                 <button className="danger" title="His loan club has not given him the games it promised" onClick={() => g.recallFromLoan(p)}>
                   <Icon name="back" size={14} /> Recall from loan
+                </button>
+              )}
+              {borrowed && move === null && loan.buyClause !== undefined && (() => {
+                const block = buyClauseBlock(world, p);
+                const c = loan.buyClause;
+                return (
+                  <button
+                    className="primary"
+                    disabled={block !== null}
+                    title={block ?? (c.mandatory
+                      ? `The ${money(c.fee)} is due when the loan ends anyway: pay it now and he is yours at once`
+                      : `Pay ${money(c.fee)} to ${world.clubs[loan.parentClubId]?.name ?? 'his club'} and sign him for good`)}
+                    onClick={() => g.triggerBuyClause(p)}
+                  >
+                    <Icon name="contract" size={14} /> {c.mandatory ? 'Pay the fee now' : 'Take up option'} ({money(c.fee)})
+                  </button>
+                );
+              })()}
+              {borrowed && move === null && loan.buyClause?.mandatory !== true && (
+                <button
+                  className={loan.buyClause === undefined ? 'primary' : undefined}
+                  title={`Make ${world.clubs[loan.parentClubId]?.name ?? 'his club'} an offer to sign him for good`}
+                  onClick={() => g.startNegotiation(p)}
+                >
+                  <Icon name="transfers" size={14} /> {transferTalks !== null ? 'Transfer talks' : 'Offer to sign'}
                 </button>
               )}
               {elsewhere && move === null && expiring && (() => {

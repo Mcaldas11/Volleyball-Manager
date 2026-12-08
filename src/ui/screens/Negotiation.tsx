@@ -144,6 +144,23 @@ export function NegotiationScreen(): JSX.Element | null {
                 }))}
               />
             </ContractRow>
+            <ContractRow label="Buy clause">
+              <Dropdown
+                value={n.loanClause}
+                onChange={(v) => g.setLoanClause({ kind: v })}
+                options={[
+                  { value: 'none' as const, label: 'No buy clause' },
+                  { value: 'option' as const, label: 'Option to buy', hint: 'pay it any time during the loan, or never' },
+                  { value: 'obligation' as const, label: 'Obligation to buy', hint: 'paid when the loan ends, he signs for good' },
+                ]}
+              />
+            </ContractRow>
+            {n.loanClause !== 'none' && (
+              <ContractRow label={n.loanClause === 'obligation' ? 'Fee due 30 June' : 'Option fee'}>
+                <MoneyInput value={n.loanClauseFee} onChange={(v) => g.setLoanClause({ fee: v })} />
+                <span className="faint"> · valued at {money(store.value[player])}</span>
+              </ContractRow>
+            )}
             <p className="contract-hint">
               {sellingClub.shortName} pay the rest: {money(wage - cost)} · Room in the wage budget:{' '}
               <b className={cost > 0 && wageRoom < cost ? 'bad' : ''}>{money(wageRoom)}</b>
@@ -152,6 +169,8 @@ export function NegotiationScreen(): JSX.Element | null {
             <p className="contract-hint">
               Clubs lend players to see them play: promising more games makes a yes likelier, especially for a young
               player. Keep your promise, fall well short and {sellingClub.shortName} will complain, then recall him.
+              {' '}An obligation to buy at his value can even pry loose a first-choice player: you sign him now and pay
+              when the loan ends. A cheap option puts them off.
             </p>
           </div>
         )}

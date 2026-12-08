@@ -571,6 +571,11 @@ function MessageDetail({ message: m }: { message: GameMessage }): JSX.Element | 
         {offer !== undefined && offer.loan !== undefined && (
           <ReportRow k="Loan">To 30 June · they pay {Math.round(offer.loan.wageShare * 100)}% of his wage</ReportRow>
         )}
+        {offer !== undefined && offer.loan?.buyClause !== undefined && (
+          <ReportRow k={offer.loan.buyClause.mandatory ? 'Obligation to buy' : 'Option to buy'}>
+            {money(offer.loan.buyClause.fee)}{offer.loan.buyClause.mandatory ? ' · paid on 30 June' : ' · any time during the loan'}
+          </ReportRow>
+        )}
         {offer !== undefined && offer.loan === undefined && <ReportRow k="Fee offered">{money(offer.fee)}</ReportRow>}
         {offer !== undefined && <ReportRow k="Market value">{money(store.value[offer.playerIdx])}</ReportRow>}
         <ReportRow k="Status" tone={offer === undefined ? undefined : 'good'}>{status}</ReportRow>

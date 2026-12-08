@@ -21,7 +21,7 @@ import { fanMoodSale } from './fanMood.ts';
 import type { Club } from '../model/club.ts';
 import { bidTurnedDown, stanceLine, type OfferStance } from './offerStance.ts';
 import { PlayerFlag } from '../model/players.ts';
-import { endLoan, loanOf, MAX_SQUAD, type LoanPlayingTime } from './loans.ts';
+import { endLoan, loanOf, MAX_SQUAD, type LoanBuyClause, type LoanPlayingTime } from './loans.ts';
 import { pendingMoveOf } from './moves.ts';
 import { newsTransfer } from './news.ts';
 import { noteDeparture } from './dressingRoom.ts';
@@ -427,9 +427,9 @@ export interface IncomingOffer {
   /** Set when they want him on loan to the end of the season rather than to
    *  buy him: the share of his wage they would pay, and the playing time they
    *  promise him (absent on offers made before it was part of the deal). `fee` is then 0. */
-  loan?: { wageShare: number; playingTime?: LoanPlayingTime };
+  loan?: { wageShare: number; playingTime?: LoanPlayingTime; buyClause?: LoanBuyClause };
   /** Loan offers: the terms you asked for, while they are with them. */
-  counterLoan?: { wageShare: number; playingTime: LoanPlayingTime };
+  counterLoan?: { wageShare: number; playingTime: LoanPlayingTime; buyClause?: LoanBuyClause };
   /** How the player takes the bid, and how hard he pulls towards the move — see offerStance.ts. */
   stance?: OfferStance;
   pull?: number;

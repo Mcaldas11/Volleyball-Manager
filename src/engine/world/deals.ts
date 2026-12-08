@@ -28,7 +28,7 @@ import {
 } from './negotiation.ts';
 import {
   evaluateLoanCounter, evaluateLoanRequest, loanOf, MAX_SQUAD, PLAYING_TIME_NAMES, playerAgreesToLoan, squadSize,
-  renewalRoom, startLoan, wageRoom, type LoanPlayingTime,
+  buyClauseText, renewalRoom, startLoan, wageRoom, type LoanBuyClause, type LoanPlayingTime,
 } from './loans.ts';
 import { moveDay, pendingMoveOf, seasonOfDay, windowOpeningLabel } from './moves.ts';
 import { contractEndSeason, euros, seasonEndDay, seasonEndYear, windowCloseDay, type GameMessage, type World } from './world.ts';
@@ -49,6 +49,8 @@ export interface TalksOffer {
   wageShare?: number;
   /** Loan talks only: the playing time you promise him. */
   playingTime?: LoanPlayingTime;
+  /** Loan talks only: a price on him, an option or an obligation to buy. */
+  buyClause?: LoanBuyClause;
   /** The small print — see contractTerms.ts. */
   appearanceBonus?: number;
   titleBonus?: number;
@@ -152,7 +154,8 @@ export function joinSeason(world: World, playerIdx: number): number {
  */
 function agreeTransfer(world: World, buyer: Club, playerIdx: number, wage: number, fee: number, years: number): number {
   const store = world.players;
-  const from = store.clubId[playerIdx];
+  // A loanee is bought from the club that owns him.
+  const from = loanOf(world, playerIdx)?.parentClubId ?? store.clubId[playerIdx];
   const day = from < 0 ? world.day : moveDay(world);
   const contractEnd = seasonEndDay(seasonOfDay(day) + years - 1);
   if (day === world.day) {
@@ -172,16 +175,18 @@ function agreeTransfer(world: World, buyer: Club, playerIdx: number, wage: numbe
  *  day the next one opens — to the end of the season it starts in. */
 function agreeLoan(
   world: World, parent: Club, borrower: Club, playerIdx: number, wageShare: number, playingTime?: LoanPlayingTime,
+  buyClause?: LoanBuyClause,
 ): number {
   const day = moveDay(world);
   if (day === world.day) {
-    startLoan(world, parent, borrower, playerIdx, wageShare, undefined, playingTime);
+    startLoan(world, parent, borrower, playerIdx, wageShare, undefined, playingTime, buyClause);
     return day;
   }
   world.players.setFlag(playerIdx, PlayerFlag.LoanListed, false);
   world.pendingMoves.push({
     kind: 'loan', playerIdx, fromClubId: parent.id, toClubId: borrower.id, movesOn: day,
     fee: 0, wage: world.players.wage[playerIdx], contractEnd: 0, wageShare, playingTime,
+    ...(buyClause !== undefined ? { buyClause } : {}),
   });
   return day;
 }
@@ -210,8 +215,9 @@ export function loanToAffiliate(world: World, club: Club, playerIdx: number, aff
 }
 
 /** "as a regular starter" — the playing time in a loan's small print. */
-function minutesText(playingTime: LoanPlayingTime | undefined): string {
-  return playingTime === undefined ? '' : `, with playing time as a ${PLAYING_TIME_NAMES[playingTime].toLowerCase()}`;
+function minutesText(playingTime: LoanPlayingTime | undefined, buyClause?: LoanBuyClause): string {
+  return (playingTime === undefined ? '' : `, with playing time as a ${PLAYING_TIME_NAMES[playingTime].toLowerCase()}`) +
+    (buyClause === undefined ? '' : `, and ${buyClauseText(buyClause)}`);
 }
 
 /**
@@ -249,13 +255,13 @@ export function completeDueMoves(world: World, byDay = world.day): void {
     if (m.kind === 'loan') {
       if (from === undefined || store.clubId[p] !== from.id) continue;
       const until = `30 June ${seasonEndYear(world, seasonOfDay(m.movesOn))}`;
-      startLoan(world, from, to, p, m.wageShare, seasonEndDay(seasonOfDay(m.movesOn)), m.playingTime);
+      startLoan(world, from, to, p, m.wageShare, seasonEndDay(seasonOfDay(m.movesOn)), m.playingTime, m.buyClause);
       if (userIn || userOut) {
         say(world, {
           subject: userIn ? `${name} arrives on loan` : `${name} leaves on loan`,
           body: userIn
-            ? `The window is open and ${name} has joined on loan from ${from.name}, until ${until}${minutesText(m.playingTime)}.`
-            : `The window is open and ${name} has gone to ${to.name} on loan, until ${until}${minutesText(m.playingTime)}.`,
+            ? `The window is open and ${name} has joined on loan from ${from.name}, until ${until}${minutesText(m.playingTime, m.buyClause)}.`
+            : `The window is open and ${name} has gone to ${to.name} on loan, until ${until}${minutesText(m.playingTime, m.buyClause)}.`,
           playerIdx: p,
           clubId: userIn ? from.id : to.id,
           loanOut: userOut ? true : undefined,
@@ -311,7 +317,8 @@ export function findRivals(world: World, club: Club, playerIdx: number, demands:
 /** Open talks with a player — to sign him, borrow him, or keep him. */
 export function openTalks(world: World, club: Club, playerIdx: number, kind: Talks['kind']): Talks {
   const store = world.players;
-  const sellingClubId = kind === 'renewal' ? club.id : store.clubId[playerIdx];
+  // A player on loan is sold, or lent, by the club that owns him.
+  const sellingClubId = kind === 'renewal' ? club.id : loanOf(world, playerIdx)?.parentClubId ?? store.clubId[playerIdx];
   const demands = contractDemands(world, club, playerIdx, kind === 'renewal');
   const stage = kind !== 'renewal' && sellingClubId >= 0 ? 'fee' : 'terms';
   const talks: Talks = {
@@ -380,7 +387,9 @@ export function closeTalks(world: World, talks: Talks): void {
 
 /** Whether the player is still where the talks found him. */
 function stillAvailable(world: World, t: Talks): boolean {
-  const club = world.players.clubId[t.playerIdx];
+  const loan = loanOf(world, t.playerIdx);
+  // A loanee belongs to the club that lent him: the one a bid for him goes to.
+  const club = loan !== undefined && loan.parentClubId !== world.userClubId ? loan.parentClubId : world.players.clubId[t.playerIdx];
   // One of ours out on loan is still ours to renew.
   const ours = club === world.userClubId || loanOf(world, t.playerIdx)?.parentClubId === world.userClubId ||
     // At the age limit at the club's under-21 side: the first team's to sign.
@@ -398,7 +407,10 @@ function appeal(world: World, t: Talks, clubId: number, wage: number, role: Squa
   const club = world.clubs[clubId];
   const level = world.players.currentAbility[t.playerIdx] / 2000;
   const roleGap = ROLE_VALUE[role] - ROLE_VALUE[t.demands.role];
-  return wage / t.demands.wage + ((club?.reputation ?? 0) / 10000 - level) * 0.5 + roleGap * 0.2;
+  // A loanee who has asked to stay where he is plays: that club is the one he wants.
+  const loan = loanOf(world, t.playerIdx);
+  const home = loan !== undefined && loan.loanClubId === clubId && loan.wantsToStay !== undefined ? 0.15 : 0;
+  return wage / t.demands.wage + ((club?.reputation ?? 0) / 10000 - level) * 0.5 + roleGap * 0.2 + home;
 }
 
 /** A rival completes the signing instead of you. */
@@ -682,7 +694,8 @@ function resolveLoan(world: World, club: Club, t: Talks, offer: TalksOffer): voi
   if (parent === undefined) { closeTalks(world, t); return; }
   const share = offer.wageShare ?? 0.5;
   const minutes = offer.playingTime ?? 'rotation';
-  const shareText = `${Math.round(share * 100)}% of his wages`;
+  const clause = offer.buyClause !== undefined && offer.buyClause.fee > 0 ? offer.buyClause : undefined;
+  const shareText = `${Math.round(share * 100)}% of his wages` + (clause !== undefined ? ` and ${buyClauseText(clause)}` : '');
 
   const problem = squadSize(world, club) >= MAX_SQUAD ? 'the squad is full'
     // Paying none of his wage asks nothing of the budget.
@@ -699,7 +712,7 @@ function resolveLoan(world: World, club: Club, t: Talks, offer: TalksOffer): voi
   const starts = moveDay(world);
   const verdict = store.contractUntil[p] < seasonEndDay(seasonOfDay(starts))
     ? { accepted: false, final: true, reason: 'His contract runs out before the loan would end.' }
-    : evaluateLoanRequest(world, parent, p, share, minutes);
+    : evaluateLoanRequest(world, parent, p, share, minutes, clause);
   if (!verdict.accepted) {
     t.reply = 'feeRejected';
     t.expiresOn = idleDeadline(world);
@@ -730,7 +743,7 @@ function resolveLoan(world: World, club: Club, t: Talks, offer: TalksOffer): voi
     return;
   }
 
-  const day = agreeLoan(world, parent, club, p, share, minutes);
+  const day = agreeLoan(world, parent, club, p, share, minutes, clause);
   const until = `30 June ${seasonEndYear(world, seasonOfDay(day))}`;
   say(world, {
     subject: day > world.day ? `Loan agreed: ${name}` : `${name} joins on loan`,
@@ -739,7 +752,10 @@ function resolveLoan(world: World, club: Club, t: Talks, offer: TalksOffer): voi
       : `${name} has joined on loan from ${parent.name} until ${until}. `) +
       `You pay ${shareText} (${euros(Math.round(store.wage[p] * share))} a season); ${parent.name} cover the rest. ` +
       `You have promised him playing time as a ${PLAYING_TIME_NAMES[minutes].toLowerCase()}, ` +
-      `${parent.name} will be watching.`,
+      `${parent.name} will be watching.` +
+      (clause === undefined ? ''
+        : clause.mandatory ? ` The deal carries ${buyClauseText(clause)}: he becomes yours on ${until}.`
+          : ` The deal carries ${buyClauseText(clause)}, take it up from his profile whenever you like.`),
     playerIdx: p,
     clubId: parent.id,
     category: 'offer',
@@ -841,7 +857,7 @@ export function counterIncomingOffer(world: World, offer: IncomingOffer, fee: nu
 /** Ask a club that wants one of yours on loan for better terms — more of his
  *  wage, more playing time. They answer in a day or two. Returns the day. */
 export function counterLoanOffer(
-  world: World, offer: IncomingOffer, terms: { wageShare: number; playingTime: LoanPlayingTime },
+  world: World, offer: IncomingOffer, terms: { wageShare: number; playingTime: LoanPlayingTime; buyClause?: LoanBuyClause },
 ): number {
   offer.status = 'countered';
   offer.counterLoan = { ...terms };
@@ -1033,13 +1049,16 @@ export function generateClauseBids(world: World): void {
  *  decides; refused, and their own offer still stands. */
 function answerLoanCounter(world: World, o: IncomingOffer, borrower: Club): void {
   const name = world.players.fullName(o.playerIdx);
-  const offered = { wageShare: o.loan?.wageShare ?? 0, playingTime: o.loan?.playingTime ?? 'rotation' as LoanPlayingTime };
+  const offered: { wageShare: number; playingTime: LoanPlayingTime; buyClause?: LoanBuyClause } = {
+    wageShare: o.loan?.wageShare ?? 0, playingTime: o.loan?.playingTime ?? 'rotation', buyClause: o.loan?.buyClause,
+  };
   const asked = o.counterLoan ?? offered;
   const result = evaluateLoanCounter(world, borrower, o.playerIdx, offered, asked);
   const terms = (t: typeof offered): string =>
-    `${Math.round(t.wageShare * 100)}% of his wage and playing time as a ${PLAYING_TIME_NAMES[t.playingTime].toLowerCase()}`;
+    `${Math.round(t.wageShare * 100)}% of his wage and playing time as a ${PLAYING_TIME_NAMES[t.playingTime].toLowerCase()}` +
+    (t.buyClause !== undefined ? `, with ${buyClauseText(t.buyClause)}` : '');
   if (result.accepted) {
-    o.loan = { ...asked };
+    o.loan = { wageShare: asked.wageShare, playingTime: asked.playingTime, ...(asked.buyClause !== undefined ? { buyClause: { ...asked.buyClause } } : {}) };
     acceptIncomingOffer(world, o);
     say(world, {
       subject: `Loan terms agreed: ${name}`,
@@ -1075,6 +1094,7 @@ function resolveLoanOut(world: World, o: IncomingOffer, borrower: Club): void {
   const club = world.clubs[world.userClubId];
   const share = o.loan?.wageShare ?? 0;
   const minutes = o.loan?.playingTime;
+  const clause = o.loan?.buyClause;
   if (club === undefined || !club.players.includes(p) || loanOf(world, p) !== undefined ||
     pendingMoveOf(world, p) !== undefined) {
     removeOffers(world, (x) => x.id !== o.id);
@@ -1103,15 +1123,15 @@ function resolveLoanOut(world: World, o: IncomingOffer, borrower: Club): void {
     });
     return;
   }
-  const day = agreeLoan(world, club, borrower, p, share, minutes);
+  const day = agreeLoan(world, club, borrower, p, share, minutes, clause);
   const until = `30 June ${seasonEndYear(world, seasonOfDay(day))}`;
   removeOffers(world, (x) => x.playerIdx !== p);
   world.talks = world.talks.filter((t) => t.playerIdx !== p);
   say(world, {
     subject: day > world.day ? `${name} agrees a loan to ${borrower.name}` : `${name} leaves on loan`,
     body: (day > world.day
-      ? `${name} will join ${borrower.name} on loan when the window opens on ${windowOpeningLabel(world, day)}, until ${until}${minutesText(minutes)}. `
-      : `${name} has joined ${borrower.name} on loan until ${until}${minutesText(minutes)}. `) +
+      ? `${name} will join ${borrower.name} on loan when the window opens on ${windowOpeningLabel(world, day)}, until ${until}${minutesText(minutes, clause)}. `
+      : `${name} has joined ${borrower.name} on loan until ${until}${minutesText(minutes, clause)}. `) +
       `They pay ${Math.round(share * 100)}% of his wage; the club covers the rest (${euros(Math.round(store.wage[p] * (1 - share)))} a season).` +
       (day > world.day ? '' : ' Compile his matches whenever you want to see how he is getting on.'),
     playerIdx: p,

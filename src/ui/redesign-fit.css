@@ -4038,3 +4038,9 @@ button.hm-chip.hm-fans { cursor: pointer; font-family: inherit; }
 @media (max-width: 1440px) { .arena-history td:nth-child(3), .arena-history th:nth-child(3) { display: none; } }
 .hm-banner-side .hm-chip.hm-fans { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 9px; font-size: 10px; align-self: flex-end; }
 .hm-banner-side .hm-chip.hm-fans b { margin-left: 0; font-size: 13px; }
+
+/* Loanees in the dressing room, and the ones who want to stay. */
+.room-loan { margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.18); color: var(--text-dim, #9aa7bd); }
+.room-loan.stay { border-color: rgba(255, 199, 44, 0.6); color: var(--gold); background: rgba(255, 199, 44, 0.1); }
+.loan-note.loan-stay { color: var(--gold); }

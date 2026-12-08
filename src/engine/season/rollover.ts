@@ -54,6 +54,7 @@ import { payTitleBonuses, pruneExtras } from '../world/contractTerms.ts';
 import { recordAbilities } from '../world/abilityHistory.ts';
 import { noteTrophy, ownerSeasonEnd } from '../world/owners.ts';
 import { returnLoans, wageBill } from '../world/loans.ts';
+import { settleLoanObligations } from '../world/loanClauses.ts';
 import { completeDueMoves } from '../world/deals.ts';
 import { clubBooks, settlement } from './books.ts';
 import { beginSeasonReview, postSeasonReview } from './seasonReview.ts';
@@ -300,6 +301,8 @@ function settleFinances(world: World, report: RolloverReport, record: SeasonReco
 
   // The season's wages are settled, loans split and all: everyone out on loan
   // goes home — before a club that has gone under can take them down with it.
+  // Obligations to buy are paid first: those players stay where they are.
+  settleLoanObligations(world);
   returnLoans(world);
 
   for (const club of dissolved) {

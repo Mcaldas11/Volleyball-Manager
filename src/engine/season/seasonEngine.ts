@@ -78,6 +78,7 @@ import {
 import { processScoutingQueue } from '../world/scouting.ts';
 import { generateIncomingOffers, generateListedBids } from '../world/negotiation.ts';
 import { generateLoanOffers, loanOf, loanStarters, reviewLoanPromises } from '../world/loans.ts';
+import { reviewLoanFutures } from '../world/loanClauses.ts';
 import { contractNotices } from '../world/contracts.ts';
 import { generateClauseBids, processDeals } from '../world/deals.ts';
 import { payAppearanceBonuses } from '../world/contractTerms.ts';
@@ -810,6 +811,7 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
       generateListedBids(world);
       generateLoanOffers(world);
       reviewLoanPromises(world);
+      reviewLoanFutures(world);
     }
   }
 

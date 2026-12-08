@@ -38,6 +38,24 @@ export const PLAYING_TIME_NAMES: Readonly<Record<LoanPlayingTime, string>> = {
   backup: 'Back-up',
 };
 
+/**
+ * A price on a loanee, agreed with the loan. An option the borrowing club may
+ * take up at any time while he is there, and need never pay; or an obligation
+ * to buy, paid when the loan ends and he signs for good. The obligation is how
+ * a club short of money gets a player now and pays for him later.
+ */
+export interface LoanBuyClause {
+  fee: number;
+  /** Paid, and he signs, when the loan ends. Otherwise an option. */
+  mandatory: boolean;
+}
+
+export function buyClauseText(c: LoanBuyClause | undefined): string {
+  if (c === undefined) return '';
+  return c.mandatory ? `an obligation to buy him for ${euros(c.fee)} when the loan ends`
+    : `an option to buy him for ${euros(c.fee)} at any time during the loan`;
+}
+
 /** The share of the borrowing club's play each promise stands for. */
 export const PLAYING_TIME_SHARE: Readonly<Record<LoanPlayingTime, number>> = {
   starter: 0.85,
@@ -146,6 +164,10 @@ export interface Loan {
   coachTalkOn?: number;
   /** One of the academy's prospects, lent for senior games: he goes back to the academy, not the squad. */
   academy?: boolean;
+  /** A price agreed on him with the loan. Absent: none. */
+  buyClause?: LoanBuyClause;
+  /** Day he said he wants to stay at the club playing him. */
+  wantsToStay?: number;
 }
 
 /** A snapshot of a loan, compiled into a report for the inbox. */
@@ -256,6 +278,7 @@ export function startLoan(
   wageShare: number,
   endsOn = seasonEndDay(world.season),
   playingTime?: LoanPlayingTime,
+  buyClause?: LoanBuyClause,
 ): Loan {
   const store = world.players;
   parent.players = parent.players.filter((p) => p !== playerIdx);
@@ -274,6 +297,7 @@ export function startLoan(
     startAbility: store.currentAbility[playerIdx],
     stats: newLoanStats(),
   };
+  if (buyClause !== undefined && buyClause.fee > 0) loan.buyClause = { ...buyClause };
   // Not every club is as good as its word. The user keeps his own promises — or doesn't.
   if (playingTime !== undefined && borrower.id !== world.userClubId) loan.honour = world.rng.range(0.55, 1);
   world.loans.push(loan);
@@ -353,6 +377,7 @@ export function evaluateLoanRequest(
   playerIdx: number,
   wageShare: number,
   playingTime: LoanPlayingTime = 'rotation',
+  buyClause?: LoanBuyClause,
 ): LoanVerdict {
   const store = world.players;
   const pos = store.position[playerIdx] as Position;
@@ -360,7 +385,12 @@ export function evaluateLoanRequest(
     .filter((p) => store.position[p] === pos)
     .sort((a, b) => store.currentAbility[b] - store.currentAbility[a]);
   const needed = STARTERS_AT[pos];
-  if (samePos.indexOf(playerIdx) < needed) {
+  const worth = Math.max(1, store.value[playerIdx]);
+  const ratio = buyClause !== undefined ? buyClause.fee / worth : 0;
+  // An obligation to buy at a fair price is a sale with the money later: a club
+  // that would sell him lends him on those terms, first choice or not.
+  const sale = buyClause?.mandatory === true && ratio >= 1;
+  if (!sale && samePos.indexOf(playerIdx) < needed) {
     return {
       accepted: false,
       final: true,
@@ -377,15 +407,24 @@ export function evaluateLoanRequest(
   // bench puts it off — all the more for a young player.
   const games = (playingTimeRank(playingTime) - 1) * (young ? 0.25 : 0.12);
   let chance = 0.15 + wageShare * 0.75 + (young ? 0.15 : 0) + games;
+  // A price on him: an obligation at his worth all but settles it; an option
+  // they could lose him on cheaply puts them off — a young one above all.
+  if (buyClause !== undefined) {
+    if (buyClause.mandatory) chance += ratio >= 0.85 ? 0.35 + Math.min(0.2, (ratio - 0.85) * 0.5) : -0.4 * (0.85 - ratio) * 2;
+    else chance += ratio >= 1.15 ? 0.08 : -(1.15 - ratio) * (young ? 1.1 : 0.7);
+  }
+  if (sale) chance = Math.max(chance, 0.5 + Math.min(0.4, (ratio - 1) * 1.5));
   // Lending their only cover in the position is a risk they rarely take.
-  if (left === needed) chance *= 0.4;
+  if (left === needed && !sale) chance *= 0.4;
   if (world.rng.chance(Math.max(0.02, Math.min(0.95, chance)))) {
     return { accepted: true, final: false, reason: 'They agree to the loan.' };
   }
   return {
     accepted: false,
     final: false,
-    reason: playingTime === 'backup' && young
+    reason: buyClause !== undefined && ratio < (buyClause.mandatory ? 0.85 : 1.15)
+      ? `They won't put a price of ${euros(buyClause.fee)} on him, he is worth more to them than that.`
+      : playingTime === 'backup' && young
       ? 'They want him playing regularly, not sitting on a bench.'
       : wageShare < 0.75 ? 'They want you to cover more of his wages.' : 'They would rather keep him for now.',
   };
@@ -433,8 +472,8 @@ export function evaluateLoanCounter(
   world: World,
   borrower: Club,
   playerIdx: number,
-  offered: { wageShare: number; playingTime: LoanPlayingTime },
-  asked: { wageShare: number; playingTime: LoanPlayingTime },
+  offered: { wageShare: number; playingTime: LoanPlayingTime; buyClause?: LoanBuyClause },
+  asked: { wageShare: number; playingTime: LoanPlayingTime; buyClause?: LoanBuyClause },
 ): { accepted: boolean; reason: string } {
   const most = playingTimeOnOffer(world, borrower, playerIdx);
   if (playingTimeRank(asked.playingTime) > playingTimeRank(most)) {
@@ -450,10 +489,37 @@ export function evaluateLoanCounter(
     return { accepted: false, reason: 'They have no room in their wage budget to pay more of his wage.' };
   }
   const steps = Math.max(0, playingTimeRank(asked.playingTime) - playingTimeRank(offered.playingTime));
-  const chance = 0.9 - steps * 0.2 - more * 1.4;
+  const clause = clauseCost(world, borrower, playerIdx, offered.buyClause, asked.buyClause);
+  if (clause === null) {
+    return { accepted: false, reason: `They could never find ${euros(asked.buyClause?.fee ?? 0)} to buy him.` };
+  }
+  const chance = 0.9 - steps * 0.2 - more * 1.4 - clause;
   return world.rng.chance(Math.max(0.05, chance))
     ? { accepted: true, reason: 'They accept your terms.' }
     : { accepted: false, reason: 'They are not prepared to go that far.' };
+}
+
+/**
+ * What changing the price on a loanee costs the borrowing club's willingness to
+ * agree, 0 and up — or null if it could never pay what it is asked. Dropping a
+ * price they offered loses them their way to keep him; asking more, or turning
+ * their option into an obligation, asks for money they may not have.
+ */
+function clauseCost(
+  world: World, borrower: Club, playerIdx: number, offered: LoanBuyClause | undefined, asked: LoanBuyClause | undefined,
+): number | null {
+  if (asked === undefined) return offered === undefined ? 0 : 0.15;
+  const worth = Math.max(1, world.players.value[playerIdx]);
+  // A club pays an obligation later, out of the money it will have: its budget
+  // now and a season's turnover, roughly.
+  const means = Math.max(0, borrower.finances.transferBudget) + Math.max(0, borrower.finances.balance) * 0.5 +
+    borrower.reputation * 150;
+  if (asked.mandatory && asked.fee > means) return null;
+  const base = offered?.fee ?? worth * 1.2;
+  let cost = Math.max(0, asked.fee / base - 1) * 1.2;
+  if (asked.mandatory && offered?.mandatory !== true) cost += asked.fee > worth ? 0.45 : 0.25;
+  if (!asked.mandatory && offered === undefined) cost += asked.fee < worth ? 0.25 : 0.05;
+  return cost;
 }
 
 /**
@@ -493,12 +559,20 @@ export function generateLoanOffers(world: World): void {
       ? LOAN_PLAYING_TIMES[LOAN_PLAYING_TIMES.indexOf(couldGive) + 1]
       : couldGive;
 
+    // A price on him, now and then: an option to keep him if he does well, or —
+    // from a club without the money to buy him now — an obligation to pay later.
+    let buyClause: LoanBuyClause | undefined;
+    const worth = Math.max(10_000, store.value[p]);
+    const roll = world.rng.float();
+    if (roll < 0.15) buyClause = { fee: Math.round(worth * world.rng.range(0.95, 1.15) / 5000) * 5000, mandatory: true };
+    else if (roll < 0.45) buyClause = { fee: Math.round(worth * world.rng.range(1.1, 1.5) / 5000) * 5000, mandatory: false };
+
     const offer: IncomingOffer = {
       id: world.nextOfferId++,
       playerIdx: p,
       buyingClubId: borrower.id,
       fee: 0,
-      loan: { wageShare, playingTime },
+      loan: { wageShare, playingTime, ...(buyClause !== undefined ? { buyClause } : {}) },
       expiresOnDay: world.day + 14,
       status: 'open',
     };
@@ -507,7 +581,8 @@ export function generateLoanOffers(world: World): void {
       subject: `Loan offer for ${store.fullName(p)}`,
       body: `${borrower.name} would like to take ${store.fullName(p)} on loan to the end of the season, ` +
         `paying ${Math.round(wageShare * 100)}% of his ${euros(store.wage[p])} wage, with playing time as a ` +
-        `${PLAYING_TIME_NAMES[playingTime].toLowerCase()}. Accept it, turn it down, or ask for better terms.`,
+        `${PLAYING_TIME_NAMES[playingTime].toLowerCase()}${buyClause !== undefined ? `, and ${buyClauseText(buyClause)}` : ''}. ` +
+        'Accept it, turn it down, or ask for better terms.',
       offerId: offer.id,
       playerIdx: p,
       from: borrower.name,
