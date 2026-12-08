@@ -59,7 +59,7 @@ test('a mentored young player comes on quicker, most with a mentor of his own po
     return kids.reduce((s, k, i) => s + world.players.currentAbility[k] - start[i], 0);
   };
   // Over a few squads, so one week's luck doesn't decide it.
-  const seeds = [112, 113, 115, 116];
+  const seeds = [112, 113, 115, 116, 117, 118];
   const plain = seeds.reduce((s, x) => s + run(false, x), 0);
   const helped = seeds.reduce((s, x) => s + run(true, x), 0);
   assert.ok(helped > plain + 20, `${helped} > ${plain}`);

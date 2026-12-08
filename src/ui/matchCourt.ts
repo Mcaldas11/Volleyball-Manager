@@ -1076,8 +1076,10 @@ export function rallyBeats(
           push(air(t, { u: spot.u, v: Math.max(0.12, spot.v) }, 0.95), c.player, 760, 1.2, [[c.player, 'pass']]);
         }
         forms[t] = defenceFormation(teams[t]);
-        const catcher = teams[o].zones.find((p) => teams[o].role(p) === Position.Libero)
-          ?? teams[o].passers[0] ?? teams[o].zones[5];
+        // Whoever is on the floor: a libero still on the bench while his middle serves can't take it.
+        const onFloor = (p: number): boolean => forms[o].has(p);
+        const catcher = teams[o].zones.find((p) => teams[o].role(p) === Position.Libero && onFloor(p))
+          ?? teams[o].passers.find(onFloor) ?? teams[o].zones.find(onFloor) ?? teams[o].zones[5];
         // "Free ball!" - and their setter is off to the net at once.
         const theirs = teams[o].setter;
         if (theirs >= 0 && theirs !== catcher && forms[o].has(theirs)) {
