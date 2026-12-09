@@ -4,6 +4,7 @@
  * time put into the youngsters, with no promise of a star (see academy.ts).
  */
 
+import { ageToday } from '../../engine/world/world.ts';
 import type { World } from '../../engine/world/world.ts';
 import { useState, type JSX } from 'react';
 import {
@@ -90,7 +91,7 @@ export function AcademyDevelopment(): JSX.Element {
                   <span>
                     <b>{store.fullName(p)}</b>
                     <span className="faint">
-                      <Pos pos={store.position[p] as Position} /> {store.ageOn(p, world.year, 181)} · ability{' '}
+                      <Pos pos={store.position[p] as Position} /> {ageToday(world, p)} · ability{' '}
                       <span className={abilityClass(store.currentAbility[p])}>{store.currentAbility[p]}</span> · potential {store.potentialAbility[p]}
                     </span>
                   </span>
@@ -211,7 +212,7 @@ export function AcademyRecruitment(): JSX.Element {
                       <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
                       <td className="strong">{store.fullName(p)}</td>
                       <td><Pos pos={store.position[p] as Position} /></td>
-                      <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                      <td className="num">{ageToday(world, p)}</td>
                       <td><Flag nation={store.nation[p]} /></td>
                       <td>{c.fromClubId >= 0 ? <ClubLink id={c.fromClubId} /> : <span className="faint">No club</span>}</td>
                       <td><span className="ability-cell"><StarMeter value={(c.low + c.high) / 2} size={11} /> {c.low}–{c.high}</span></td>
@@ -338,7 +339,7 @@ export function AcademyPlans(): JSX.Element {
                 const mentor = g.mentorOf(p);
                 const candidates = g.mentorCandidates(p);
                 const gain = plan !== undefined ? store.currentAbility[p] - plan.startAbility : null;
-                const age = store.ageOn(p, world.year, 181);
+                const age = ageToday(world, p);
                 return (
                   <tr key={p}>
                     <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
@@ -392,7 +393,7 @@ export function AcademyInternationals(): JSX.Element {
   const store = world.players;
   const club = g.club!;
   const [filter, setFilter] = useState<IntlFilter>('all');
-  const young = [...club.youthPlayers, ...club.players.filter((p) => store.ageOn(p, world.year, 181) <= 21)];
+  const young = [...club.youthPlayers, ...club.players.filter((p) => ageToday(world, p) <= 21)];
   const lines = clubYouthInternationals(world, young)
     .sort((a, b) => (a.order || 9999) - (b.order || 9999));
   const shown = lines.filter((l) => filter === 'all' || (filter === 'capped' ? l.u19 + l.u21 > 0 : l.status !== 'outside' && l.status !== 'watched'));
@@ -440,7 +441,7 @@ export function AcademyInternationals(): JSX.Element {
                   <tr key={l.p} className={l.status === 'away' ? 'acx-away' : ''}>
                     <td className="face-cell"><PlayerFace playerId={store.id[l.p]} name={store.fullName(l.p)} size={28} /></td>
                     <td className="strong"><PlayerLink idx={l.p} />{club.youthPlayers.includes(l.p) && <span className="faint acx-tag">academy</span>}</td>
-                    <td className="num">{store.ageOn(l.p, world.year, 181)}</td>
+                    <td className="num">{ageToday(world, l.p)}</td>
                     <td><Pos pos={store.position[l.p] as Position} /></td>
                     <td className={`num ${abilityClass(store.currentAbility[l.p])}`}>{store.currentAbility[l.p]}</td>
                     <td title={nationNameOf(l.side)}><span className="name-cell"><Flag nation={l.side} /> {sideSuffix(l.side)}</span></td>
@@ -540,7 +541,7 @@ export function AcademyTraining(): JSX.Element {
                     <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
                     <td className="strong"><PlayerLink idx={p} /></td>
                     <td><Pos pos={store.position[p] as Position} /></td>
-                    <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                    <td className="num">{ageToday(world, p)}</td>
                     <td className={`num ${abilityClass(store.currentAbility[p])}`}>{store.currentAbility[p]}</td>
                     <td className="num"><StarMeter value={store.potentialAbility[p]} size={11} /></td>
                     <td><Dropdown<IndividualFocus> size="sm" value={own.focus} options={FOCUS_OPTIONS} searchable={false}
@@ -584,7 +585,7 @@ export function AcademyUnder21(): JSX.Element {
       <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
       <td className="strong"><PlayerLink idx={p} /></td>
       <td><Pos pos={store.position[p] as Position} /></td>
-      <td className="num">{store.ageOn(p, world.year, 181)}</td>
+      <td className="num">{ageToday(world, p)}</td>
       <td className={`num ${abilityClass(store.currentAbility[p])}`}>{store.currentAbility[p]}</td>
       <td className="num"><StarMeter value={store.potentialAbility[p]} size={11} /></td>
       <td className="num">{action}</td>
@@ -657,7 +658,7 @@ function CoachingUnder21({ senior }: { senior: Club }): JSX.Element {
                     <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
                     <td className="strong"><PlayerLink idx={p} /></td>
                     <td><Pos pos={store.position[p] as Position} /></td>
-                    <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                    <td className="num">{ageToday(world, p)}</td>
                     <td className={`num ${abilityClass(store.currentAbility[p])}`}>{store.currentAbility[p]}</td>
                     <td className="num">{Math.round(store.playingTime[p])}</td>
                     <td className="num"><button className="sm" onClick={() => g.askForSenior(p)}>Ask for him</button></td>

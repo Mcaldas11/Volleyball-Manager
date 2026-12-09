@@ -3,6 +3,7 @@
  * the board's money for them, and the affiliate clubs.
  */
 
+import { ageToday } from '../../engine/world/world.ts';
 import { expansionBlock, expansionOptions, fansOf } from '../../engine/world/supporters.ts';
 import { askBlock, DEMAND_TEXT, demandProgress, OWNER_KIND_NAMES, ownerMeans, ownerOf } from '../../engine/world/owners.ts';
 import { meetingBlock, paperRank, PHILOSOPHY_TEXT, philosophyOf, principleProgress } from '../../engine/world/board.ts';
@@ -227,7 +228,7 @@ export function AffiliatesScreen(): JSX.Element {
                     <PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={24} />
                     <span className="player-link" onClick={() => g.select(p)}>{store.fullName(p)}</span>
                     <Pos pos={store.position[p] as Position} />
-                    <span className="faint">{store.ageOn(p, world.year, 181)}</span>
+                    <span className="faint">{ageToday(world, p)}</span>
                     <StarMeter value={store.potentialAbility[p]} size={11} />
                   </div>
                 ))}

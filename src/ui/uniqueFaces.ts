@@ -4,6 +4,7 @@
  * only the interface ever loads an image.
  */
 
+import { ageToday } from '../engine/world/world.ts';
 import type { World } from '../engine/world/world.ts';
 import diogoCouto from './players/diogo-couto.jpg';
 import matthewLienert from './players/matthew-lienert.svg';
@@ -81,7 +82,7 @@ function drawnFaces(world: World): (playerId: number) => string | undefined {
       number,
       badge: (club?.shortName ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase(),
       skinRange: SKIN_BY_CONF[conf] ?? [0, 4],
-      age: store.ageOn(i, world.year, 181),
+      age: ageToday(world, i),
     });
     drawn.set(id, { key, url });
     return url;

@@ -1,4 +1,5 @@
 import { useMemo, type JSX } from 'react';
+import { ageToday } from '../../engine/world/world.ts';
 import type { Position } from '../../engine/model/positions.ts';
 import {
   eligibleFor, nationResults, nationTournaments, userNation, worldRanking,
@@ -132,7 +133,7 @@ export function NationProfile(): JSX.Element | null {
                       <td onClick={(e) => e.stopPropagation()}>
                         {store.clubId[p] >= 0 ? <ClubLink id={store.clubId[p]} /> : <span className="faint">Free agent</span>}
                       </td>
-                      <td className="num dim">{store.ageOn(p, world.year, 181)}</td>
+                      <td className="num dim">{ageToday(world, p)}</td>
                       <td className="num dim">{store.nationalCaps[p]}</td>
                       <td>
                         <span className="ability-cell">

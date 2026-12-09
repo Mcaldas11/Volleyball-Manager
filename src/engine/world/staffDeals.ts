@@ -70,6 +70,10 @@ export interface StaffTalks {
   rivals: Array<{ clubId: number; wage: number }>;
   /** Left idle past this day, the talks lapse. */
   expiresOn: number;
+  /** The board has agreed to pay for him past the budget (boardBacking.ts). */
+  boardBacked?: boolean;
+  /** The board has been asked; it answers once. */
+  boardAsked?: boolean;
 }
 
 /** Days talks can sit untouched before they lapse. */
@@ -275,6 +279,7 @@ function dealProblem(world: World, club: Club, t: StaffTalks, s: Staff, offer: S
   if (!renewal && roleCount(world, club, s.role).have >= STAFF_SLOTS[s.role]) {
     return `every ${roleName(s)}'s place is taken now`;
   }
+  if (t.boardBacked === true) return null;
   if (offer.wage > staffBudgetRoom(world, club, renewal ? s : undefined)) return 'there is no longer room in the staff budget';
   if (t.agreedFee > club.finances.balance) return 'the club can no longer find the compensation';
   return null;

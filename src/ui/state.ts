@@ -8,6 +8,7 @@
  * UI it cannot be tested headlessly or run in a fifty-season career.
  */
 
+import { ageToday } from '../engine/world/world.ts';
 import { triggerBuyClause } from '../engine/world/loanClauses.ts';
 import { recommendBlock, recommendToSeniorCoach, type RecommendKind } from '../engine/world/under21Recommend.ts';
 import { letUnder21PlayerGo, under21RenewalIsMine } from '../engine/world/under21Contracts.ts';
@@ -36,6 +37,7 @@ import { playAroundTheLeague, type AroundTheLeague } from '../engine/season/arou
 import { canWatch, commitWatched, intlFixture, nextWatchDayAll, spectatorSetup, watchableToday, watchAngle, watchListToday, type WatchAngle } from '../engine/season/spectator.ts';
 import { bookCamp, type CampKind } from '../engine/world/camp.ts';
 import { requestLowerTarget, requestWages } from '../engine/world/board.ts';
+import { askBoardToBack, askBoardToBackStaff } from '../engine/world/boardBacking.ts';
 import { setUiGame } from './gameGender.ts';
 import { arrangeFriendly, frameOf, toggleFrame, toggleWatch } from '../engine/world/nationalExtras.ts';
 import { recommendToYouthSide, sentDownTo, toggleSendDown } from '../engine/world/youthNational.ts';
@@ -6682,7 +6684,7 @@ class Game {
       if (filters.freeAgentOnly && store.clubId[i] !== NO_CLUB) continue;
       if (filters.expiringOnly === true && (store.clubId[i] === NO_CLUB || contractEndSeason(store.contractUntil[i]) !== world.season)) continue;
 
-      const age = store.ageOn(i, world.year, 181);
+      const age = ageToday(world, i);
       if (filters.ageMin !== null && age < filters.ageMin) continue;
       if (filters.ageMax !== null && age > filters.ageMax) continue;
 
@@ -7123,13 +7125,13 @@ class Game {
     if (lender === undefined) return;
     const cost = world.players.wage[t.playerIdx] * n.loanShare;
     // Paying none of his wage asks nothing of the budget, however stretched it is.
-    if (cost > 0 && cost > wageRoom(world, club)) {
+    if (t.boardBacked !== true && cost > 0 && cost > wageRoom(world, club)) {
       n.message = 'Not enough room in the wage budget for that share of his wage.';
       this.emit();
       return;
     }
     const buyClause = toClause(n.loanClause, n.loanClauseFee);
-    if (buyClause?.mandatory === true && buyClause.fee > club.finances.transferBudget + Math.max(0, club.finances.balance)) {
+    if (t.boardBacked !== true && buyClause?.mandatory === true && buyClause.fee > club.finances.transferBudget + Math.max(0, club.finances.balance)) {
       n.message = 'The club could never find that much by the end of the loan.';
       this.emit();
       return;
@@ -7230,7 +7232,7 @@ class Game {
     if (n === null || t === null || world === null || club === null || t.stage !== 'fee' || t.pending !== null) return;
     const seller = world.clubs[t.sellingClubId];
     if (seller === undefined) return;
-    if (n.feeOffer > Math.min(club.finances.transferBudget, club.finances.balance)) {
+    if (t.boardBacked !== true && n.feeOffer > Math.min(club.finances.transferBudget, club.finances.balance)) {
       n.message = 'That exceeds your transfer budget.';
       this.emit();
       return;
@@ -7256,12 +7258,12 @@ class Game {
 
     // A renewal's new wage replaces what he earns now.
     const room = t.kind === 'renewal' ? renewalRoom(world, club, p) : wageRoom(world, club);
-    if (n.termsWage > room) {
+    if (t.boardBacked !== true && n.termsWage > room) {
       n.message = 'Not enough room in the wage budget for that contract.';
       this.emit();
       return;
     }
-    if (n.termsAgentFee > club.finances.balance - (t.kind === 'transfer' ? t.agreedFee : 0)) {
+    if (t.boardBacked !== true && n.termsAgentFee > club.finances.balance - (t.kind === 'transfer' ? t.agreedFee : 0)) {
       n.message = 'The club can\'t afford that agent\'s fee.';
       this.emit();
       return;
@@ -7276,6 +7278,37 @@ class Game {
       ? `Offer made to ${name}, he will give his answer by ${this.dateLabelForDay(due)}.`
       : `Terms sent to ${name}'s agent, expect a reply by ${this.dateLabelForDay(due)}.`;
     this.negotiation = null;
+    this.emit();
+  }
+
+  /** How far the offer on the talks screen goes past what the club can pay: fee, wage and agent together. 0 when it fits. */
+  dealOverBudget(): number {
+    const n = this.negotiation;
+    const t = this.currentTalks();
+    const world = this.world;
+    const club = this.club;
+    if (n === null || t === null || world === null || club === null) return 0;
+    const f = club.finances;
+    if (t.kind === 'loan') {
+      const cost = world.players.wage[t.playerIdx] * n.loanShare;
+      const clause = n.loanClause === 'obligation' ? Math.max(0, n.loanClauseFee - (f.transferBudget + Math.max(0, f.balance))) : 0;
+      return Math.round(Math.max(0, Math.min(cost, cost - wageRoom(world, club))) + clause);
+    }
+    if (t.stage === 'fee') return Math.max(0, n.feeOffer - Math.min(f.transferBudget, f.balance));
+    const room = t.kind === 'renewal' ? renewalRoom(world, club, t.playerIdx) : wageRoom(world, club);
+    const agent = Math.max(0, n.termsAgentFee - Math.max(0, f.balance - (t.kind === 'transfer' ? t.agreedFee : 0)));
+    return Math.round(Math.max(0, Math.min(n.termsWage, n.termsWage - room)) + agent);
+  }
+
+  /** Take the deal on the talks screen to the board: if it agrees, the club pays past the budget. */
+  askBoardForDeal(): void {
+    const n = this.negotiation;
+    const t = this.currentTalks();
+    const world = this.world;
+    const club = this.club;
+    if (n === null || t === null || world === null || club === null) return;
+    n.message = null;
+    this.notice = askBoardToBack(world, club, t, this.dealOverBudget());
     this.emit();
   }
 
@@ -7846,7 +7879,7 @@ class Game {
     const world = this.world;
     const club = this.club;
     if (n === null || t === null || world === null || club === null || t.stage !== 'fee' || t.pending !== null) return;
-    if (n.fee > club.finances.balance) {
+    if (t.boardBacked !== true && n.fee > club.finances.balance) {
       n.message = 'The club can\'t find that much.';
       this.emit();
       return;
@@ -7871,7 +7904,7 @@ class Game {
       this.emit();
       return;
     }
-    if (n.wage > staffBudgetRoom(world, club, renewal ? s : undefined)) {
+    if (t.boardBacked !== true && n.wage > staffBudgetRoom(world, club, renewal ? s : undefined)) {
       n.message = 'Not enough room in the staff budget for that wage.';
       this.emit();
       return;
@@ -7879,6 +7912,32 @@ class Game {
     const due = submitStaffOffer(world, t, { fee: t.agreedFee, wage: n.wage, years: n.years });
     this.notice = `Offer made to ${staffName(s)}, he will give his answer by ${this.dateLabelForDay(due)}.`;
     this.staffNegotiation = null;
+    this.emit();
+  }
+
+  /** How far the offer on the staff talks screen goes past what the club can pay. 0 when it fits. */
+  staffOverBudget(): number {
+    const n = this.staffNegotiation;
+    const t = this.currentStaffTalks();
+    const world = this.world;
+    const club = this.club;
+    const s = t !== null ? world?.staff[t.staffId] : undefined;
+    if (n === null || t === null || world === null || club === null || s === undefined) return 0;
+    if (t.stage === 'fee') return Math.max(0, n.fee - Math.max(0, club.finances.balance));
+    // Only what this deal adds: a budget already overspent is not his to answer for.
+    return Math.max(0, Math.min(n.wage, n.wage - staffBudgetRoom(world, club, t.kind === 'renewal' ? s : undefined)));
+  }
+
+  /** Take the staff deal to the board: if it agrees, the club pays past the budget. */
+  askBoardForStaff(): void {
+    const n = this.staffNegotiation;
+    const t = this.currentStaffTalks();
+    const world = this.world;
+    const club = this.club;
+    const s = t !== null ? world?.staff[t.staffId] : undefined;
+    if (n === null || t === null || world === null || club === null || s === undefined) return;
+    n.message = null;
+    this.notice = askBoardToBackStaff(world, club, t, staffName(s), this.staffOverBudget());
     this.emit();
   }
 

@@ -5,6 +5,7 @@
  * page of a career spent at a national team alone.
  */
 
+import { ageToday } from '../../engine/world/world.ts';
 import { nationName as sideName } from '../../engine/world/internationals.ts';
 import { FRAME_MAX, frameOf, friendliesThisSeason, friendlyDays, friendlyOpponents, MAX_FRIENDLIES, watchingList } from '../../engine/world/nationalExtras.ts';
 import { useMemo, useState, type JSX } from 'react';
@@ -81,7 +82,7 @@ export function SquadPicker({ t, nation, compact = false }: {
   const [sort, onSort] = useSort<PickSort>('score');
 
   const daysToCall = t.callUpDay - world.day;
-  const age = (p: number): number => store.ageOn(p, world.year, 181);
+  const age = (p: number): number => ageToday(world, p);
   const outTooLong = (p: number): boolean => store.injuryDaysLeft[p] > Math.max(0, daysToCall);
   // Called up at the other level this year: not his to pick.
   const elsewhere = useMemo(() => otherCallUps(world, t), [world, t, world.day]);
@@ -619,7 +620,7 @@ function YouthSidePanel({ nation, age }: { nation: number; age: YouthAge }): JSX
                         : <button className="sm" title="Into your provisional squad" onClick={() => g.promoteFromYouth(p)}>Bring up</button>}
                   </td>
                   <td><Pos pos={store.position[p] as Position} /></td>
-                  <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                  <td className="num">{ageToday(world, p)}</td>
                   <td>{store.clubId[p] >= 0 ? <ClubLink id={store.clubId[p]} /> : <span className="faint">Free agent</span>}</td>
                   <td className={`num ${abilityClass(store.currentAbility[p])}`}>{store.currentAbility[p]}</td>
                   <td className="num">{age === 21 ? caps.u21 : caps.u19}</td>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
-import { contractEndSeason } from '../../engine/world/world.ts';
+import { contractEndSeason, ageToday } from '../../engine/world/world.ts';
 import { receiveLineOf } from '../../engine/match/receiveLine.ts';
 import type { PipeBall, ReceptionFormation, RotationPlay, RotationTactics } from '../../engine/match/tactics.ts';
 import {
@@ -707,7 +707,7 @@ export function ScoutingScreen(): JSX.Element {
     switch (k) {
       case 'name': return store.fullName(p);
       case 'pos': return store.position[p];
-      case 'age': return store.ageOn(p, world.year, 181);
+      case 'age': return ageToday(world, p);
       case 'height': return store.heightCm[p];
       case 'value': return store.value[p];
       case 'scouted': return totalMatchesWatched(world, p);
@@ -883,7 +883,7 @@ export function ScoutingScreen(): JSX.Element {
                     >
                       <td className="strong">{store.fullName(p)}</td>
                       <td><Pos pos={store.position[p] as Position} /></td>
-                      <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                      <td className="num">{ageToday(world, p)}</td>
                       <td className="num dim">{store.heightCm[p]}</td>
                       <td><Flag nation={store.nation[p]} /></td>
                       <td className="dim">
@@ -917,7 +917,7 @@ export function ScoutingScreen(): JSX.Element {
                     <span className="report-sub">
                       <Pos pos={store.position[target] as Position} />
                       <Flag nation={store.nation[target]} />
-                      <span>Age {store.ageOn(target, world.year, 181)}</span>
+                      <span>Age {ageToday(world, target)}</span>
                       <span>{store.heightCm[target]} cm</span>
                     </span>
                     <span className="report-sub">
@@ -1030,7 +1030,7 @@ export function TransfersScreen(): JSX.Element {
     switch (k) {
       case 'name': return store.fullName(p);
       case 'pos': return store.position[p];
-      case 'age': return store.ageOn(p, world.year, 181);
+      case 'age': return ageToday(world, p);
       case 'height': return store.heightCm[p];
       case 'value': return store.value[p];
       case 'wage': return store.wage[p];
@@ -1162,7 +1162,7 @@ export function TransfersScreen(): JSX.Element {
                         <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
                         <td className="strong">{store.fullName(p)}</td>
                         <td><Pos pos={store.position[p] as Position} /></td>
-                        <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                        <td className="num">{ageToday(world, p)}</td>
                         <td><Flag nation={store.nation[p]} /></td>
                         <td className="num dim">{store.heightCm[p]}</td>
                         <td>

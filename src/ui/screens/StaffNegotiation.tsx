@@ -74,6 +74,20 @@ export function StaffNegotiationScreen(): JSX.Element | null {
     <p className="contract-note"><Icon name="alert" size={15} /> {n.message}</p>
   );
 
+  // Past the budget: the board can be asked to pay for him anyway, once.
+  const over = pending === null ? g.staffOverBudget() : 0;
+  const board = t.boardBacked === true ? (
+    <div className="deal-board backed">
+      <Icon name="check" size={14} />
+      <p><b>The board is backing this deal.</b> The club pays, past the budget and into the red if need be.</p>
+    </div>
+  ) : over > 0 ? (
+    <div className="deal-board">
+      <p><b>{money(over)} past your budget.</b> {t.boardAsked === true ? 'The board has already said no to this deal.' : 'Make the case to the board: if they agree, the club pays it anyway.'}</p>
+      {t.boardAsked !== true && <button className="sm" onClick={() => g.askBoardForStaff()}><Icon name="press" size={13} /> Talk to the board</button>}
+    </div>
+  ) : null;
+
   const actions = (primary: JSX.Element): JSX.Element => (
     <div className="contract-actions">
       <button className="danger" onClick={() => g.withdrawStaffTalks()}>{renewal ? 'End talks' : 'Withdraw'}</button>
@@ -114,6 +128,7 @@ export function StaffNegotiationScreen(): JSX.Element | null {
           </div>
         )}
         {message}
+        {board}
         {pending === null && n.message === null && t.reply === 'feeRejected' && (
           <p className="contract-note">
             <Icon name="alert" size={15} />
@@ -204,6 +219,7 @@ export function StaffNegotiationScreen(): JSX.Element | null {
             {rivalsRow}
 
             {message}
+            {board}
             {pending === null && n.message === null && t.reply === 'close' && (
               <p className="contract-note counter">
                 <Icon name="press" size={15} />

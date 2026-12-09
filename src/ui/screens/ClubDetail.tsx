@@ -11,8 +11,7 @@ import { ordinal } from '../../engine/world/inbox.ts';
 import { wageBill } from '../../engine/world/loans.ts';
 import { NATIONS } from '../../engine/world/nations.ts';
 import {
-  clubTrophies, contractEndSeason, DAYS_PER_SEASON, type Fixture, type World,
-} from '../../engine/world/world.ts';
+  clubTrophies, contractEndSeason, DAYS_PER_SEASON, type Fixture, type World, ageToday } from '../../engine/world/world.ts';
 import {
   abilityClass, Bar, Card, ClubCrest, ClubLink, clubThemeStyle, Empty, Flag, FormGuide, initials, KV, managerPhotoUrl, money,
   PersonFace, PlayerFace, Pos, Segmented, StarMeter, tierName } from '../components.tsx';
@@ -206,7 +205,7 @@ function SquadCard({ club, onSquad }: { club: Club; onSquad: () => void }): JSX.
   const world = g.world!;
   const store = world.players;
   const n = club.players.length;
-  const age = n > 0 ? club.players.reduce((s, p) => s + store.ageOn(p, world.year, 181), 0) / n : 0;
+  const age = n > 0 ? club.players.reduce((s, p) => s + ageToday(world, p), 0) / n : 0;
   const avg = n > 0 ? Math.round(club.players.reduce((s, p) => s + store.currentAbility[p], 0) / n) : 0;
   const key = [...club.players].sort((a, b) => store.currentAbility[b] - store.currentAbility[a]).slice(0, 3);
   return (
@@ -478,7 +477,7 @@ function SquadTab({ club }: { club: Club }): JSX.Element {
                 <td className="strong">{store.fullName(i)}</td>
                 <td><Pos pos={store.position[i] as Position} /></td>
                 <td><Flag nation={store.nation[i]} /></td>
-                <td className="num dim">{store.ageOn(i, world.year, 181)}</td>
+                <td className="num dim">{ageToday(world, i)}</td>
                 <td>
                   <span className="ability-cell">
                     <StarMeter value={store.currentAbility[i]} size={11} />

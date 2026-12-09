@@ -4,6 +4,7 @@
  * try: talk him into another season, or ask him onto the coaching staff.
  */
 
+import { ageToday } from '../engine/world/world.ts';
 import { useState, type JSX } from 'react';
 import { POSITION_NAMES, type Position } from '../engine/model/positions.ts';
 import { STAFF_ROLE_NAMES, StaffRole } from '../engine/model/staff.ts';
@@ -21,7 +22,7 @@ export function RetirementSheet({ p }: { p: number }): JSX.Element {
   const store = world.players;
   const plan = g.retirementPlan(p);
   const [role, setRole] = useState<StaffRole>(StaffRole.AssistantCoach);
-  const age = store.ageOn(p, world.year, 181);
+  const age = ageToday(world, p);
   const best = Math.round((store.currentAbility[p] / Math.max(1, store.potentialAbility[p])) * 100);
   const ours = store.clubId[p] === world.userClubId;
   // What he has on record — a career that began before the save has none of it yet.

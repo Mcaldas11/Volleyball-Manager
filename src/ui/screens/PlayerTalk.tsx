@@ -3,7 +3,7 @@ import type { Position } from '../../engine/model/positions.ts';
 import { TRAIT_HINTS, TRAIT_NAMES, traitsOf } from '../../engine/model/traits.ts';
 import { CHAT_HINTS, CHAT_LINES, CHAT_NAMES, CHAT_TOPICS, recentForm } from '../../engine/world/playerTalks.ts';
 import { MOVE_REPLIES, MOVE_REPLY_HINTS, MOVE_REPLY_LINES, MOVE_REPLY_NAMES, RIGHT_OFFER } from '../../engine/world/blockedMoves.ts';
-import { contractEndSeason } from '../../engine/world/world.ts';
+import { contractEndSeason, ageToday } from '../../engine/world/world.ts';
 import { Bar, Card, managerPhotoUrl, money, Morale, PersonFace, PlayerFace, Pos, RatingBadge } from '../components.tsx';
 import { Icon } from '../icons.tsx';
 import { useGame } from '../state.ts';
@@ -47,7 +47,7 @@ export function PlayerTalkScreen(): JSX.Element | null {
           <PlayerFace playerId={store.id[p]} name={name} size={96} />
           <h2 className="ptalk-name">{name}</h2>
           <span className="faint">
-            <Pos pos={store.position[p] as Position} /> · {store.ageOn(p, world.year, 181)} years old
+            <Pos pos={store.position[p] as Position} /> · {ageToday(world, p)} years old
           </span>
           {traits.length > 0 && (
             <span className="ptalk-traits">

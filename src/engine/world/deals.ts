@@ -97,6 +97,10 @@ export interface Talks {
   /** A pre-contract: straight to the player in the last six months of his deal, no fee —
    *  he joins on a free when it runs out. See preContracts.ts. */
   preContract?: boolean;
+  /** The board has agreed to fund this deal past the budget, into the red if need be (boardBacking.ts). */
+  boardBacked?: boolean;
+  /** The board has been asked about this deal; it answers once. */
+  boardAsked?: boolean;
 }
 
 /** How long each kind of answer takes, in days (both ends inclusive). */
@@ -462,6 +466,11 @@ function tableRivalBid(world: World, t: Talks): void {
 
 /** Why an agreed deal can no longer go through, if it can't. */
 function dealProblem(world: World, club: Club, t: Talks, offer: TalksOffer): string | null {
+  // The board has said it will pay: only a full squad stops it now.
+  if (t.boardBacked === true) {
+    const full = t.preContract === true ? nextSeasonSquad(world, club) >= MAX_SQUAD : t.kind !== 'renewal' && squadSize(world, club) >= MAX_SQUAD;
+    return full ? (t.preContract === true ? 'the squad for next season is full' : 'the squad is full') : null;
+  }
   if (t.preContract === true) {
     // He joins next season: it is next season's squad and wage bill he has to fit.
     if (nextSeasonSquad(world, club) >= MAX_SQUAD) return 'the squad for next season is full';
@@ -699,7 +708,7 @@ function resolveLoan(world: World, club: Club, t: Talks, offer: TalksOffer): voi
 
   const problem = squadSize(world, club) >= MAX_SQUAD ? 'the squad is full'
     // Paying none of his wage asks nothing of the budget.
-    : share > 0 && wageRoom(world, club) < store.wage[p] * share ? 'there is no longer room in the wage budget'
+    : share > 0 && t.boardBacked !== true && wageRoom(world, club) < store.wage[p] * share ? 'there is no longer room in the wage budget'
       : null;
   if (problem !== null) {
     say(world, { subject: `Loan off: ${name}`, body: `The loan for ${name} has fallen through: ${problem}.`, playerIdx: p, category: 'offer' });

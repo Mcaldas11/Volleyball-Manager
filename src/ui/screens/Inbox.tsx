@@ -13,8 +13,7 @@ import { POSITION_NAMES, type Position } from '../../engine/model/positions.ts';
 import { messageNeedsAction, messageSender, injuryDuration, ordinal } from '../../engine/world/inbox.ts';
 import {
   contractEndSeason, inboxPrefsOf, messageCategory, type GameMessage, type InboxPrefs, type MessageCategory, type ReportTable,
-  type World,
-} from '../../engine/world/world.ts';
+  type World, ageToday } from '../../engine/world/world.ts';
 import {
   canRecall, coachTalkBlock, fitMatches, promiseShare, PLAYING_TIME_NAMES, PLAYING_TIME_SHARE, type LoanReport,
   type LoanStats,
@@ -363,7 +362,7 @@ function PlayerContext({ message: m }: { message: GameMessage }): JSX.Element | 
         <div className="paper-context-grid">
           <strong className="paper-context-name player-link" onClick={() => g.select(p)}>{store.fullName(p)}</strong>
           <Field label="Position">{POSITION_NAMES[store.position[p] as Position]}</Field>
-          <Field label="Age">{store.ageOn(p, world.year, 181)}</Field>
+          <Field label="Age">{ageToday(world, p)}</Field>
           <Field label="Current club">{club?.name ?? 'Free agent'}</Field>
           <Field label="Market value">{money(store.value[p])}</Field>
           <Field label="Current ability"><StarMeter value={store.currentAbility[p]} size={15} /></Field>

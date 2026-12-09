@@ -27,7 +27,7 @@ import { newsTransfer } from './news.ts';
 import { noteDeparture } from './dressingRoom.ts';
 import { agentFeeRate, agentOf, agentWageFactor, releaseClauseOf, titleOdds } from './contractTerms.ts';
 import {
-  contractEndSeason, dayOfYear, euros, logTransfer, seasonEndDay, windowCloseDay, type World,
+  ageToday, contractEndSeason, euros, logTransfer, seasonEndDay, windowCloseDay, type World,
 } from './world.ts';
 
 export enum SquadRole {
@@ -288,7 +288,7 @@ export function contractDemands(world: World, club: Club, playerIdx: number, ren
   const store = world.players;
   const ambition = store.getAttr(playerIdx, 'ambition') / 20;
   const loyalty = store.getAttr(playerIdx, 'loyalty') / 20;
-  const age = store.ageOn(playerIdx, world.year, dayOfYear(world));
+  const age = ageToday(world, playerIdx);
   const marketWage = Math.round(store.value[playerIdx] * 0.22);
   const current = store.wage[playerIdx];
   const playerLevel = store.currentAbility[playerIdx] / 2000;

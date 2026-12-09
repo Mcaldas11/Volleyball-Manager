@@ -17,7 +17,7 @@ import { boardMood } from '../engine/world/career.ts';
 import { ordinal } from '../engine/world/inbox.ts';
 import { clubRecordOf, clubRecordSheet } from '../engine/world/matchReports.ts';
 import { mainPosition } from '../engine/world/records.ts';
-import { contractEndSeason, DAYS_PER_SEASON, type GameMessage, type World } from '../engine/world/world.ts';
+import { contractEndSeason, DAYS_PER_SEASON, type GameMessage, type World, ageToday } from '../engine/world/world.ts';
 import { ClubCrest, money, StarMeter } from './components.tsx';
 import { Icon } from './icons.tsx';
 import { useGame } from './state.ts';
@@ -358,7 +358,7 @@ function ExpiringSheet({ world, clubId, staff }: { world: World; clubId: number;
     <Sheet label={`Contracts ending 30 June ${year}`} icon="contract">
       {list.map((p) => (
         <div key={p} className="paper-report-row">
-          <span><span className="player-link" onClick={() => g.select(p)}>{store.fullName(p)}</span> · {POSITION_SHORT[store.position[p] as Position]}, {store.ageOn(p, world.year, 181)}</span>
+          <span><span className="player-link" onClick={() => g.select(p)}>{store.fullName(p)}</span> · {POSITION_SHORT[store.position[p] as Position]}, {ageToday(world, p)}</span>
           <b>{money(store.wage[p])}</b>
         </div>
       ))}

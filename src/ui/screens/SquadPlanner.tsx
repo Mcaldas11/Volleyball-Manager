@@ -6,7 +6,7 @@
 
 import { useMemo, useState, type JSX } from 'react';
 import { POSITION_NAMES, Position, POSITIONS } from '../../engine/model/positions.ts';
-import { contractEndSeason } from '../../engine/world/world.ts';
+import { contractEndSeason, ageToday } from '../../engine/world/world.ts';
 import { PLAN_DEPTH, type PlanCell, type PlanEntry, type PlanTag } from '../../engine/world/squadPlanner.ts';
 import { abilityClass, Card, ClubCrest, Empty, money, Pos, StarMeter, useDismiss } from '../components.tsx';
 import { Icon } from '../icons.tsx';
@@ -169,7 +169,7 @@ function TargetPicker({ position, season, onClose }: { position: Position; seaso
               <div key={p} className="plan-cand">
                 <span className="plan-cand-name player-link" onClick={() => { onClose(); g.select(p); }}>{store.fullName(p)}</span>
                 <span className="plan-cand-club">{club !== undefined ? <><ClubCrest club={club} size={14} /> {club.shortName}</> : 'Free agent'}</span>
-                <span className="num">{store.ageOn(p, world.year, 181)}</span>
+                <span className="num">{ageToday(world, p)}</span>
                 <span className="plan-cand-ab"><StarMeter value={store.currentAbility[p]} size={11} /> <b className={abilityClass(store.currentAbility[p])}>{store.currentAbility[p]}</b></span>
                 <span className={`num${free ? ' good' : store.value[p] > budget ? ' bad' : ''}`}
                   title={clubId < 0 ? 'A free agent' : free ? 'His contract runs out before then: no fee' : store.value[p] > budget ? 'More than your transfer budget' : 'His value'}>

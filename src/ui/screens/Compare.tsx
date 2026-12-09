@@ -11,7 +11,7 @@ import {
 import { POSITION_NAMES, type Position } from '../../engine/model/positions.ts';
 import { TRAIT_NAMES, traitsOf } from '../../engine/model/traits.ts';
 import { appsLabel, averageRating, seasonRecords, seasonTotals } from '../../engine/world/records.ts';
-import { contractEndSeason } from '../../engine/world/world.ts';
+import { contractEndSeason, ageToday } from '../../engine/world/world.ts';
 import { Card, ClubLink, money, PlayerFace, Pos } from '../components.tsx';
 import { Icon } from '../icons.tsx';
 import { useGame } from '../state.ts';
@@ -21,7 +21,7 @@ export function PlayerCompare({ a, b }: { a: number; b: number }): JSX.Element {
   const world = g.world!;
   const store = world.players;
   const own = (p: number): boolean => store.clubId[p] === world.userClubId && world.userClubId >= 0;
-  const age = (p: number): number => store.ageOn(p, world.year, 181);
+  const age = (p: number): number => ageToday(world, p);
   const season = (p: number): { apps: number; rating: number } => {
     const t = seasonTotals(world, p);
     return { apps: t.apps, rating: averageRating(t) };

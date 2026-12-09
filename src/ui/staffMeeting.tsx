@@ -3,6 +3,7 @@
  * on its own screen under Staff, and in the inbox message that announces it.
  */
 
+import { ageToday } from '../engine/world/world.ts';
 import { useState, type JSX } from 'react';
 import { POSITION_NAMES, type Position } from '../engine/model/positions.ts';
 import { STAFF_ROLE_NAMES } from '../engine/model/staff.ts';
@@ -65,7 +66,7 @@ function MeetingItemCard({ meetingId, item: it }: { meetingId: number; item: Mee
           <PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} />
           <span>{store.fullName(p)}</span>
           <Pos pos={store.position[p] as Position} />
-          <small>{store.ageOn(p, world.year, 181)} · {store.currentAbility[p]}</small>
+          <small>{ageToday(world, p)} · {store.currentAbility[p]}</small>
         </button>
       )}
       {it.kind === 'position' && it.position !== undefined && it.status === 'open' && (

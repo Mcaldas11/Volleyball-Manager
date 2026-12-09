@@ -4,6 +4,7 @@
  * challenge, or with a club of your own.
  */
 
+import { ageToday } from '../../engine/world/world.ts';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { CHALLENGES, challengeClubs, type ChallengeId } from '../../engine/world/challenges.ts';
 import { coachLegends, coachRanking } from '../../engine/world/coachLegends.ts';
@@ -347,7 +348,7 @@ export function DraftScreen(): JSX.Element {
                   <tr key={p}>
                     <td><span className="player-link" onClick={() => g.select(p)}>{store.fullName(p)}</span></td>
                     <td><Pos pos={store.position[p] as Position} /></td>
-                    <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                    <td className="num">{ageToday(world, p)}</td>
                     <td><span className="ability-cell"><StarMeter value={store.currentAbility[p]} size={11} /><span className={abilityClass(store.currentAbility[p])}>{store.currentAbility[p]}</span></span></td>
                     <td className={`num ${abilityClass(store.potentialAbility[p])}`}>{store.potentialAbility[p]}</td>
                     <td className="num"><button className="sm primary" disabled={!mine} onClick={() => g.draftPick(p)}>Pick</button></td>

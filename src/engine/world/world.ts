@@ -1033,6 +1033,17 @@ export function dayOfYear(world: World): number {
   return (dayOfSeason(world) + 181) % 365;
 }
 
+/** The calendar year of today. world.year turns over with the season on 1 July,
+ *  so from 1 January to 30 June the calendar is a year ahead of it. */
+export function calendarYear(world: Pick<World, 'day' | 'year'>): number {
+  return world.year + ((world.day % DAYS_PER_SEASON) + 181 >= 365 ? 1 : 0);
+}
+
+/** A player's age today, birthday and all. */
+export function ageToday(world: Pick<World, 'day' | 'year' | 'players'>, p: number): number {
+  return world.players.ageOn(p, calendarYear(world), (world.day % DAYS_PER_SEASON + 181) % 365);
+}
+
 export function newWorld(seed: number, startYear: number, manager: ManagerProfile): World {
   return {
     seed,

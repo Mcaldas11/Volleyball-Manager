@@ -25,7 +25,7 @@ import { buyClauseBlock } from '../../engine/world/loanClauses.ts';
 import { appsLabel, averageRating, positionsPlayed, seasonRecords, seasonTotals, type CompetitionRecord } from '../../engine/world/records.ts';
 import { accoladeTitle, playerAccolades } from '../../engine/world/accolades.ts';
 import { STAFF_ROLE_NAMES } from '../../engine/model/staff.ts';
-import { contractEndSeason, type World } from '../../engine/world/world.ts';
+import { contractEndSeason, type World, ageToday } from '../../engine/world/world.ts';
 import { AGENT_STYLE_NAMES, agentOf, extrasOf, optionBlock } from '../../engine/world/contractTerms.ts';
 import {
   abilityClass, attrClass, Bar, Card, ClubCrest, ClubLink, Empty, Flag, KV, money, Morale, PlayerFace, Pos,
@@ -101,7 +101,7 @@ export function SquadScreen(): JSX.Element {
   if (squad.length === 0) return <Empty>No players under contract.</Empty>;
 
   const sel = everyone.includes(picked) ? picked : squad[0];
-  const age = (p: number): number => store.ageOn(p, world.year, 181);
+  const age = (p: number): number => ageToday(world, p);
   const avgRating = (p: number): number => averageRating(totals.get(p)!);
   const injured = squad.filter((p) => store.injuryDaysLeft[p] > 0).length;
   const avgAge = squad.reduce((s, p) => s + age(p), 0) / squad.length;
@@ -742,7 +742,7 @@ export function PlayerDetail(): JSX.Element | null {
   if (p === null) return null;
   if (g.compareTo !== null && g.compareTo !== p) return <PlayerCompare a={p} b={g.compareTo} />;
 
-  const age = store.ageOn(p, world.year, 181);
+  const age = ageToday(world, p);
   const club = store.clubId[p] >= 0 ? world.clubs[store.clubId[p]] : null;
   const natural = store.position[p] as Position;
   const secondary = store.secondary[p] as Position | -1;
@@ -1528,7 +1528,7 @@ export function YouthScreen(): JSX.Element {
                         <div>
                           <span className="athlete-eyebrow">ACADEMY PROSPECT</span>
                           <h3 className="player-link" onClick={() => g.select(p)} translate="no">{store.fullName(p)}</h3>
-                          <p><Pos pos={store.position[p] as Position} />{store.ageOn(p, world.year, 181)} <span>years</span><Flag nation={store.nation[p]} /></p>
+                          <p><Pos pos={store.position[p] as Position} />{ageToday(world, p)} <span>years</span><Flag nation={store.nation[p]} /></p>
                         </div>
                       </header>
                       <div className="athlete-prospect-abilities">

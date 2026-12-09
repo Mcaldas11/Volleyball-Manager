@@ -5,6 +5,7 @@
  * and each player's own programme, set by hand or left to the assistant.
  */
 
+import { ageToday } from '../../engine/world/world.ts';
 import { MENTEE_MAX_AGE, MENTOR_MIN_AGE } from '../../engine/world/mentoring.ts';
 import { useState, type JSX } from 'react';
 import { familiarityLabel, POSITION_NAMES, POSITIONS, type Position } from '../../engine/model/positions.ts';
@@ -416,7 +417,7 @@ function MentorCell({ p }: { p: number }): JSX.Element {
   const g = useGame();
   const world = g.world!;
   const store = world.players;
-  const age = store.ageOn(p, world.year, 181);
+  const age = ageToday(world, p);
   const mentees = g.menteesOf(p);
   if (age > MENTEE_MAX_AGE) {
     return mentees.length > 0
@@ -513,7 +514,7 @@ function IndividualTraining(): JSX.Element {
                   <td className="face-cell"><PlayerFace playerId={store.id[p]} name={store.fullName(p)} size={28} /></td>
                   <td className="strong"><span className="player-link" onClick={() => g.select(p)}>{store.fullName(p)}</span>{injured && <span className="role-tag leaving">Injured</span>}</td>
                   <td><Pos pos={store.position[p] as Position} /></td>
-                  <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                  <td className="num">{ageToday(world, p)}</td>
                   <td><span className="cond-cell"><Bar value={store.condition[p]} /><span className="dim">{Math.round(store.condition[p])}%</span></span></td>
                   <td>
                     <Dropdown<IndividualFocus>

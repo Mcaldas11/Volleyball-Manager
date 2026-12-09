@@ -15,7 +15,7 @@ import {
 import { Icon, type IconName } from '../icons.tsx';
 import { formatDate, useGame, type ScreenId } from '../state.ts';
 import { messageNeedsAction } from '../../engine/world/inbox.ts';
-import { contractEndSeason, dayOfSeason } from '../../engine/world/world.ts';
+import { contractEndSeason, dayOfSeason, ageToday } from '../../engine/world/world.ts';
 import { UnemployedHome } from './Career.tsx';
 import { NewsVisual, openNewsStory } from './News.tsx';
 import arena from '../menu-arena.jpg';
@@ -281,7 +281,7 @@ function OneToWatch(): JSX.Element {
   const world = g.world!;
   const club = g.club!;
   const store = world.players;
-  const age = (p: number): number => store.ageOn(p, world.year, 181);
+  const age = (p: number): number => ageToday(world, p);
   const pool = club.players.filter((p) => age(p) <= 23);
   const pick = (pool.length > 0 ? pool : club.players)
     .slice()

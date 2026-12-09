@@ -7,7 +7,7 @@ import { useState, type JSX } from 'react';
 import { POSITION_NAMES, POSITION_SHORT, POSITIONS, type Position } from '../../engine/model/positions.ts';
 import { STAFF_ROLE_NAMES, staffName, staffRating } from '../../engine/model/staff.ts';
 import { WAGE_LIMITS, type StaffHire } from '../../engine/world/staffHiring.ts';
-import { contractEndSeason, seasonEndYear } from '../../engine/world/world.ts';
+import { contractEndSeason, seasonEndYear, ageToday } from '../../engine/world/world.ts';
 import { HANDLER_NAMES, TASK_HANDLERS, TASK_NAMES, type DelegableTask } from '../../engine/world/delegation.ts';
 import { missionLabel, MAX_MISSIONS, type MissionSpec } from '../../engine/world/recruitment.ts';
 import type { DirectorTask } from '../../engine/world/director.ts';
@@ -97,7 +97,7 @@ export function ShortlistScreen(): JSX.Element {
                     <tr key={p}>
                       <td><span className="player-link" onClick={() => g.select(p)}>{store.fullName(p)}</span></td>
                       <td><Pos pos={store.position[p] as Position} /></td>
-                      <td className="num">{store.ageOn(p, world.year, 181)}</td>
+                      <td className="num">{ageToday(world, p)}</td>
                       <td>{club !== undefined ? <span className="rc-club"><ClubCrest club={club} size={16} /> {club.shortName}</span> : <span className="good">Free agent</span>}</td>
                       <td className="num">{club === undefined ? '—' : money(store.value[p])}</td>
                       <td className={club !== undefined && ends <= world.season ? 'warn-text' : 'faint'}>{club === undefined ? '—' : `June ${seasonEndYear(world, ends)}`}</td>
