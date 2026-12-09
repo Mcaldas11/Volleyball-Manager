@@ -8,7 +8,7 @@
 import { ageToday } from '../../engine/world/world.ts';
 import { MENTEE_MAX_AGE, MENTOR_MIN_AGE } from '../../engine/world/mentoring.ts';
 import { useState, type JSX } from 'react';
-import { familiarityLabel, POSITION_NAMES, POSITIONS, type Position } from '../../engine/model/positions.ts';
+import { familiarityLabel, POSITION_NAMES, POSITION_SHORT, POSITIONS, type Position } from '../../engine/model/positions.ts';
 import {
   assistantFocus, dayLoad, FOCUS_LABELS, individualOf, INTENSITY, planOf, PLAYER_LOAD, prepCoverage, PREP_AREAS,
   SESSIONS, squadReadiness, weekPlan, weekSettings, weekStartOf,
@@ -385,6 +385,8 @@ function PositionLearning({ p }: { p: number }): JSX.Element {
   const natural = store.position[p] as Position;
   const target = g.positionTraining(p);
   const known = target !== null ? store.familiarityWith(p, target) : 0;
+  // A position learnt in full can become his main one.
+  const learnt = target === null ? g.justLearnt(p) : null;
   return (
     <span className="tr-learn">
       <Dropdown<number>
@@ -404,6 +406,16 @@ function PositionLearning({ p }: { p: number }): JSX.Element {
         <span className="tr-learn-bar" title={`${known}/100, ${familiarityLabel(known, false).label}`}>
           <i style={{ width: `${known}%` }} />
         </span>
+      )}
+      {learnt !== null && (
+        <button
+          type="button"
+          className="tr-make-main"
+          title={`Learnt in full: make ${POSITION_NAMES[learnt]} his main position, ${POSITION_NAMES[natural]} stays his secondary`}
+          onClick={() => g.makeMainPosition(p, learnt)}
+        >
+          Make main: {POSITION_SHORT[learnt]}
+        </button>
       )}
     </span>
   );

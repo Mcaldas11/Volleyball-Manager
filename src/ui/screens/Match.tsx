@@ -12,7 +12,7 @@ import { matchRating } from '../../engine/match/playerRating.ts';
 import { aggregateTeam, sideOutPct, breakPointPct } from '../../engine/match/stats.ts';
 import type { Position } from '../../engine/model/positions.ts';
 import { playoffBandSizes, seriesScore } from '../../engine/season/playoffs.ts';
-import { knockoutRoundName, knockoutRounds, stageLabel } from '../../engine/season/cups.ts';
+import { cupKnockoutRounds, cupRoundName, knockoutRounds, stageLabel } from '../../engine/season/cups.ts';
 import type { Competition, Fixture, PlayoffGroup, PlayoffTie, World } from '../../engine/world/world.ts';
 import {
   Card, ClubCrest, ClubLink, Empty, Flag, FormGuide, PlayerLink, RatingBadge, Segmented, StatTile,
@@ -904,17 +904,18 @@ function PastTable({ comp, season }: { comp: Competition; season: number }): JSX
 /** A single-elimination bracket: one column per round, filled in as results
  *  come in. Rounds not yet reached show as empty "TBD" placeholders so the
  *  whole shape of the playoff is visible from the day it is drawn. */
-export function BracketView({ group, world }: { group: PlayoffGroup; world: World }): JSX.Element {
-  const totalRounds = knockoutRounds(group.seeds.length);
+export function BracketView({ group, world, comp }: { group: PlayoffGroup; world: World; comp?: Competition }): JSX.Element {
+  // A cup's qualifying stops short of a final: only the rounds it plays.
+  const totalRounds = cupKnockoutRounds(comp, group.seeds.length);
 
   return (
     <div className="bracket">
       {Array.from({ length: totalRounds }, (_, ri) => {
         const round = group.rounds[ri];
-        const tieCount = 2 ** (totalRounds - ri - 1);
+        const tieCount = 2 ** (knockoutRounds(group.seeds.length) - ri - 1);
         return (
           <div className="bracket-round" key={ri}>
-            <div className="bracket-round-label">{knockoutRoundName(ri, totalRounds)}</div>
+            <div className="bracket-round-label">{cupRoundName(comp, ri, group.seeds.length)}</div>
             <div className="bracket-ties">
               {round !== undefined
                 ? round.map((tie, ti) => (

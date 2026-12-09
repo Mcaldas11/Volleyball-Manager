@@ -108,7 +108,7 @@ test('whoever starts in a slot plays its position, an outside as opposite, a lib
   assert.ok((line?.attacksTotal ?? 0) > 0, 'the libero attacks, he is an outside hitter tonight');
 });
 
-test('a player can learn a position in training, and playing there teaches it too', () => {
+test('a player can learn a position in training, and playing there teaches it too', async () => {
   const world = generateWorld({ seed: 73, startYear: 2026, scale: 'small', manager: stubManager() });
   const ctx = newSeasonContext();
   startSeason(world, ctx);
@@ -127,7 +127,9 @@ test('a player can learn a position in training, and playing there teaches it to
   for (let w = 0; w < 40 && positionTarget(world, club, oh) !== null; w++) trainPositions(world);
   assert.equal(store.familiarityWith(oh, Position.Opposite), 100);
   assert.equal(positionTarget(world, club, oh), null, 'learnt in full, he goes back to his normal training');
-  assert.ok(world.messages.some((m) => m.subject.includes('can play opposite')));
+  assert.ok(world.messages.some((m) => m.subject.includes('can play opposite') && m.positionLearnt === Position.Opposite));
+  const { justLearnt } = await import('../world/training.ts');
+  assert.equal(justLearnt(world, club, oh), Position.Opposite, 'the manager may make it his main position');
 
   // Put in the middle by hand, and played there: he knows it better afterwards.
   const pick = pickLineup(store, club);
@@ -144,4 +146,30 @@ test('a player can learn a position in training, and playing there teaches it to
   world.day = f.day;
   playFixture(world, ctx, f, true);
   assert.ok(store.familiarityWith(playing, Position.MiddleBlocker) > known, 'a match in the middle teaches the middle');
+});
+
+test('a position learnt in full can become a player\'s main one, his old one kept as secondary', async () => {
+  const { makeMainPosition, canMakeMain, aiMainPositions } = await import('../world/training.ts');
+  const world = generateWorld({ seed: 74, startYear: 2026, scale: 'small', manager: stubManager() });
+  const club = world.clubs.find((c) => c.tier === 1 && c.players.length >= 12)!;
+  appointManager(world, club.id);
+  const store = world.players;
+  const oh = club.players.find((p) => store.position[p] === Position.OutsideHitter)!;
+  store.setFamiliarity(oh, Position.Opposite, 99);
+  assert.equal(makeMainPosition(world, oh, Position.Opposite), false, 'not until he has learnt it');
+  store.setFamiliarity(oh, Position.Opposite, 100);
+  assert.equal(canMakeMain(world, oh, Position.Opposite), true);
+  assert.equal(makeMainPosition(world, oh, Position.Opposite), true);
+  assert.equal(store.position[oh], Position.Opposite);
+  assert.equal(store.secondary[oh], Position.OutsideHitter);
+  assert.equal(store.familiarityWith(oh, Position.OutsideHitter), 100);
+  const { computeCurrentAbility } = await import('../model/ability.ts');
+  assert.equal(store.currentAbility[oh], computeCurrentAbility(store, oh), 'his ability is weighed for the new role');
+
+  // Another coach moves a player to a learnt position only when it makes him clearly better.
+  const other = world.clubs.find((c) => c.id !== club.id && c.players.filter((p) => store.position[p] === Position.MiddleBlocker).length >= 3)!;
+  const mb = other.players.find((p) => store.position[p] === Position.MiddleBlocker)!;
+  for (let pos = 0; pos < 5; pos++) if (pos !== Position.MiddleBlocker) store.setFamiliarity(mb, pos, 50);
+  aiMainPositions(world);
+  assert.equal(store.position[mb], Position.MiddleBlocker, 'nothing learnt, nothing changes');
 });

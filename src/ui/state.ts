@@ -64,7 +64,7 @@ import type { Club } from '../engine/model/club.ts';
 import { matchRating, playedInMatch } from '../engine/match/playerRating.ts';
 import type { PlayerMatchStats } from '../engine/match/stats.ts';
 import { InjuryType, NO_CLUB, PlayerFlag } from '../engine/model/players.ts';
-import { MATCHDAY_SQUAD, Position } from '../engine/model/positions.ts';
+import { MATCHDAY_SQUAD, Position, POSITION_NAMES } from '../engine/model/positions.ts';
 import { StaffRole, staffName, staffRating, type Staff } from '../engine/model/staff.ts';
 import {
   backroomOf, compensationFor, longestContract, releaseStaff, roleCount, severanceFor, STAFF_SLOTS, staffBudgetRoom,
@@ -157,7 +157,7 @@ import {
   approachClub, interestBlock, declineContractOffer as turnDownContractOffer,
   declineJobOffer as turnDownJobOffer, headCoachOf, isUnemployed, resign as resignFromClub,
 } from '../engine/world/career.ts';
-import { positionTarget, setPositionTarget } from '../engine/world/training.ts';
+import { canMakeMain, justLearnt, learntPositions, makeMainPosition, positionTarget, setPositionTarget } from '../engine/world/training.ts';
 import { effectivePlayerAt } from '../engine/match/court.ts';
 import { injuryNotice, postMessage } from '../engine/world/inbox.ts';
 import type { CourtSideline, InjuryPhase } from './courtMotion.ts';
@@ -5689,6 +5689,29 @@ class Game {
     const club = this.club;
     if (club === null) return;
     setPositionTarget(club, p, pos);
+    this.emit();
+  }
+
+  /** The positions one of the user's players has learnt in full, that could become his main one. */
+  learntPositions(p: number): Position[] {
+    const world = this.world;
+    if (world === null || world.players.clubId[p] !== world.userClubId) return [];
+    return learntPositions(world, p);
+  }
+
+  /** The position one of the user's players has just finished learning in training, if it could become his main one. */
+  justLearnt(p: number): Position | null {
+    const world = this.world;
+    const club = this.club;
+    return world === null || club === null ? null : justLearnt(world, club, p);
+  }
+
+  /** Make a learnt position one of the user's players' main one; the old one stays his secondary. */
+  makeMainPosition(p: number, pos: Position): void {
+    const world = this.world;
+    if (world === null || world.players.clubId[p] !== world.userClubId || !canMakeMain(world, p, pos)) return;
+    makeMainPosition(world, p, pos);
+    this.notice = `${world.players.fullName(p)} is now a ${POSITION_NAMES[pos].toLowerCase()}.`;
     this.emit();
   }
 

@@ -462,6 +462,8 @@ export interface GameMessage {
   matchCallId?: number;
   /** An invitation to a pre-season tournament, club or national — see preseasonCups.ts: the inbox offers the answers. */
   cupInviteId?: number;
+  /** A position the player (`playerIdx`) has learnt in training: the inbox offers to make it his main one. Absent on older saves. */
+  positionLearnt?: number;
   /** A federation's offer of its national team job — see `Internationals.offers`. */
   nationalOffer?: { id: number; nation: number };
   /** An under-21 side's player at the age limit: the senior manager's to offer a contract or let go (under21Contracts.ts). */

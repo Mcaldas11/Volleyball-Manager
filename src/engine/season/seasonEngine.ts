@@ -68,7 +68,7 @@ import { progressCups, scheduleCupSeason } from './cups.ts';
 import { friendliesDay, isFriendly } from './friendlies.ts';
 import { isTestMatch, settleTestMatch } from './testMatch.ts';
 import { preseasonCupsDay } from './preseasonCups.ts';
-import { POSITION_MATCH, prepCoverage, trainingDay, trainPositions } from '../world/training.ts';
+import { aiMainPositions, POSITION_MATCH, prepCoverage, trainingDay, trainPositions } from '../world/training.ts';
 import { youthDay } from '../world/youth.ts';
 import { academyDay } from '../world/academy.ts';
 import { academyPlansDay } from '../world/academyPlans.ts';
@@ -885,6 +885,8 @@ export function startSeason(world: World, ctx?: SeasonContext): void {
   scheduleCupSeason(world);
   // Every board sets its target for the season, the divisions settled.
   setBoardExpectations(world);
+  // Players who have learnt a position they are clearly better in move to it.
+  aiMainPositions(world);
   // And every other coach sets his side up for the players the summer left him.
   // (An under-21 side's from everyone it can field: the senior club's young players too.)
   coachesSetUp(world, (club) => pickLineup(world.players, matchSquadClub(world, club) ?? club).lineup);

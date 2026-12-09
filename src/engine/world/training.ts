@@ -30,6 +30,7 @@
 import { ATTR_COUNT, ATTR_INDEX, type AttributeName } from '../model/attributes.ts';
 import type { Club } from '../model/club.ts';
 import { Position } from '../model/positions.ts';
+import { abilityAt, refreshAbility } from '../model/ability.ts';
 import { Combinations, combinationsOf } from '../match/tactics.ts';
 import { FAMILIARITY_GAIN, learnTactic } from '../match/tacticFamiliarity.ts';
 import type { AcademyProgramme } from './academy.ts';
@@ -59,6 +60,8 @@ export interface TrainingPlan {
   assistantIndividual: boolean;
   /** A position each player is learning, by player index — absent on plans from before it could be set. */
   positions?: Record<number, Position>;
+  /** A position each player has just learnt here, until he is made to play it or it is let be. Absent on older saves. */
+  learnt?: Record<number, Position>;
   /** The academy's own training, set by the manager: absent, or 'auto', and it trains with the first team. */
   youth?: { focus: WeeklyFocus; intensity: Intensity };
 }
@@ -599,16 +602,89 @@ export function trainPositions(world: World): void {
     store.setFamiliarity(p, pos, before + POSITION_WEEK * young * coachable * load);
     if (store.familiarityWith(p, pos) >= 100) {
       delete plan[p];
+      (club.training!.learnt ??= {})[p] = pos;
       postMessage(world, {
         subject: `${store.fullName(p)} can play ${POSITION_NAME_LOWER[pos]}`,
         body: `${store.fullName(p)} has learnt to play ${POSITION_NAME_LOWER[pos]}, he is accomplished there now, ` +
           'and goes back to his normal training.',
         playerIdx: p,
+        positionLearnt: pos,
         from: 'Coaching Staff',
         category: 'task',
       });
     }
   }
+}
+
+/** The position a player of the user's has just finished learning in training, while it can still become his main one. */
+export function justLearnt(world: World, club: Club, p: number): Position | null {
+  const pos = club.training?.learnt?.[p];
+  return pos === undefined || !canMakeMain(world, p, pos) ? null : pos;
+}
+
+/** Whether `pos` can become a player's main position: another one, learnt in full. */
+export function canMakeMain(world: World, p: number, pos: Position): boolean {
+  const store = world.players;
+  return store.position[p] !== pos && store.familiarityWith(p, pos) >= 100;
+}
+
+/** The positions he has learnt in full besides his own, any of which could become his main one. */
+export function learntPositions(world: World, p: number): Position[] {
+  const out: Position[] = [];
+  for (let pos = 0; pos < 5; pos++) if (canMakeMain(world, p, pos as Position)) out.push(pos as Position);
+  return out;
+}
+
+/**
+ * Make a learnt position his main one: the old one stays his, as his
+ * secondary, and his ability is weighed again for the new role.
+ */
+export function makeMainPosition(world: World, p: number, pos: Position): boolean {
+  if (!canMakeMain(world, p, pos)) return false;
+  const store = world.players;
+  const old = store.position[p] as Position;
+  store.position[p] = pos;
+  store.setFamiliarity(p, old, 100);
+  store.secondary[p] = old;
+  refreshAbility(store, p);
+  for (const club of world.clubs) {
+    if (club.training?.positions?.[p] === pos) delete club.training.positions[p];
+    if (club.training?.learnt?.[p] !== undefined) delete club.training.learnt[p];
+  }
+  return true;
+}
+
+/** How much better, in ability, a learnt position must make a player before another coach moves him there. */
+const AI_SWITCH_GAIN = 40;
+
+/**
+ * Every other coach, once a season: a player who has learnt a position in
+ * full, and is clearly better there, moves to it, as long as the squad keeps
+ * two others in the one he leaves.
+ */
+export function aiMainPositions(world: World): number {
+  const store = world.players;
+  let moved = 0;
+  for (const club of world.clubs) {
+    if (club.id === world.userClubId) continue;
+    for (const p of club.players) {
+      const own = store.position[p] as Position;
+      let best: Position | null = null;
+      let bestCa = store.currentAbility[p] + AI_SWITCH_GAIN;
+      for (const pos of learntPositions(world, p)) {
+        const ca = abilityAt(store, p, pos);
+        if (ca >= bestCa) {
+          best = pos;
+          bestCa = ca;
+        }
+      }
+      if (best === null) continue;
+      const others = club.players.filter((q) => q !== p && store.position[q] === own).length;
+      if (others < 2) continue;
+      if (makeMainPosition(world, p, best)) moved++;
+    }
+  }
+  return moved;
 }
 
 /** What a national side learns of its tactic a day, points. */

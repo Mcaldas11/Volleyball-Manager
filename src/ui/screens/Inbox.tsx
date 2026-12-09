@@ -1401,6 +1401,15 @@ function MessageActions({ message: m }: { message: GameMessage }): JSX.Element |
     );
   }
 
+  if (m.positionLearnt !== undefined && p !== undefined && store.clubId[p] === world.userClubId
+    && g.learntPositions(p).includes(m.positionLearnt as Position)) {
+    out.push(
+      <button key="make-main" className="paper-btn primary-dark" onClick={() => g.makeMainPosition(p, m.positionLearnt as Position)}>
+        <Icon name="check" size={15} /> Make main position
+      </button>,
+    );
+  }
+
   if (m.contractOfferId !== undefined && world.career.contractOffer?.id === m.contractOfferId) {
     out.push(
       <button key="sign" className="paper-btn primary-dark" onClick={() => g.acceptContractOffer()}>

@@ -1101,6 +1101,7 @@ export function PlayerDetail(): JSX.Element | null {
             <PositionsCourt store={store} p={p} />
             <div className="fam-list">
               {POSITIONS.map((pos) => {
+                const learnt = club?.id === world.userClubId ? g.learntPositions(p) : [];
                 const known = store.familiarityWith(p, pos);
                 const fam = familiarityLabel(known, pos === natural);
                 const learning = club?.id === world.userClubId ? g.positionTraining(p) === pos : false;
@@ -1110,6 +1111,16 @@ export function PlayerDetail(): JSX.Element | null {
                     <span className="fam-meter">
                       <span className={`fam-bar ${fam.cls}`}><span style={{ width: `${known}%` }} /></span>
                       {learning && <span className="fam-learning">Training</span>}
+                      {learnt.includes(pos) && (
+                        <button
+                          type="button"
+                          className="tr-make-main fam-make-main"
+                          title={`Make ${POSITION_NAMES[pos]} his main position, ${POSITION_NAMES[natural]} stays his secondary`}
+                          onClick={() => g.makeMainPosition(p, pos)}
+                        >
+                          Make main
+                        </button>
+                      )}
                     </span>
                     <span className={`fam-label ${fam.cls}`}>{fam.label}</span>
                   </div>

@@ -61,7 +61,8 @@ test('a season of cups: every one finished, no club ever plays twice in a day, t
 
   for (const comp of world.competitions.filter((c) => isCupCompetition(c) && c.cup !== undefined)) {
     assert.equal(comp.cup!.bracket?.resolved, true, `${comp.name} has a winner`);
-    assert.ok(comp.participants.includes(comp.champion));
+    // The Champions League qualifying has no winner: four come through it.
+    if (comp.key !== 'cont:CEV:Q') assert.ok(comp.participants.includes(comp.champion));
     for (const id of comp.fixtureIds) {
       assert.ok(world.fixtures[id].played, `${comp.name}: every match played`);
       // The FIVB's calendar: a national cup and the CEV Cup are over before the league playoffs; the
@@ -71,6 +72,24 @@ test('a season of cups: every one finished, no club ever plays twice in a day, t
       assert.ok(early ? d < cal.playoffStart : d <= cal.clubSeasonEnd, `${comp.name}: done in its window`);
     }
   }
+});
+
+test('the Champions League: 12 straight in, the last four won in a qualifying of the champions of the other nations', () => {
+  const { world } = season;
+  const cl = world.competitions.find((c) => c.key === 'cont:CEV:1')!;
+  const q = world.competitions.find((c) => c.key === 'cont:CEV:Q')!;
+  assert.ok(q !== undefined, 'the qualifying exists');
+  assert.equal(cl.cup!.entrants.length, 16);
+  if (q.cup === undefined) return; // too few champions in this world for a qualifying
+  const nations = new Set(q.cup.entrants.map((c) => world.clubs[c].nation));
+  assert.equal(nations.size, q.cup.entrants.length, 'one club a nation: its champion');
+  const through = q.cup.bracket!.finalOrder;
+  assert.equal(through.length, 4);
+  for (const c of through) assert.ok(cl.cup!.entrants.includes(c), 'the four through are in the groups');
+  // Every qualifying match is played before the groups start.
+  const firstGroup = Math.min(...cl.cup!.groups.flatMap((g) => g.fixtureIds).map((id) => world.fixtures[id].day));
+  for (const id of q.fixtureIds) assert.ok(world.fixtures[id].day < firstGroup);
+  assert.match(stageLabel(world, world.fixtures[q.fixtureIds[0]]), /^Round \d$/);
 });
 
 test('the top two of each group go through, and group winners meet runners-up', () => {
@@ -177,7 +196,10 @@ test('the Club World Championship is played every fourth year, and only then', (
   assert.equal(cwc.cup, undefined);
   assert.deepEqual(cwc.fixtureIds, []);
   assert.deepEqual(cwc.participants, []);
-  assert.ok(off.competitions.find((c) => c.key === 'cont:CEV:1')!.cup !== undefined, 'the rest are played as ever');
+  // The Champions League is drawn at once, or once its qualifying is over.
+  const started = (k: string): boolean => off.competitions.find((c) => c.key === k)?.cup !== undefined;
+  assert.ok(started('cont:CEV:1') || started('cont:CEV:Q'), 'the rest are played as ever');
+  assert.ok(started('cont:CEV:2'));
 });
 
 test('a save that had drawn a Club World Championship for an off year has it called off when it loads', () => {

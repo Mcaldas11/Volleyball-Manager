@@ -52,9 +52,18 @@ interface CupFormat {
 
 const CONFEDERATIONS: readonly Confederation[] = ['CEV', 'CSV', 'NORCECA', 'AVC', 'CAVB'];
 
+/** The Champions League: its 16, of which 12 come straight in and 4 through the qualifying. */
+const CL_SIZE = 16;
+const CL_QUALIFIERS = 4;
+const CL_KEY = 'cont:CEV:1';
+export const QUALIFYING_KEY = 'cont:CEV:Q';
+/** Qualifying rounds, in days before the Champions League's first matchday: a fortnight apart, the last ending the qualifying. */
+const QUALIFYING_LEAD = [56, 42, 28, 14];
+
 const CONTINENTAL_NAMES: Readonly<Record<string, string>> = {
   'CEV:1': 'Champions Cup',
   'CEV:2': 'Continental Cup',
+  'CEV:Q': 'Champions Cup Qualifying',
   'CSV:1': 'South American Club Championship',
   'NORCECA:1': 'NORCECA Club Championship',
   'AVC:1': 'Asian Club Championship',
@@ -63,9 +72,11 @@ const CONTINENTAL_NAMES: Readonly<Record<string, string>> = {
 
 /** Places per nation, strongest nation first: the Champions League, then the
  *  CEV Cup (from the next clubs down each table), then every other
- *  confederation's championship. */
+ *  confederation's championship. The Champions League's last places are not
+ *  given out here: they are won in its qualifying, by the champions of every
+ *  other nation in Europe. */
 const SLOTS: Readonly<Record<string, readonly number[]>> = {
-  'CEV:1': [3, 3, 2, 2, 2, 1, 1, 1, 1],
+  'CEV:1': [2, 2, 2, 2, 1, 1, 1, 1],
   'CEV:2': [2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   other: [2, 2, 1, 1, 1, 1],
 };
@@ -78,6 +89,16 @@ function formatFor(comp: Competition, entrants: number, cal: ClubCalendar = LEGA
       size: 16, groups: 4, doubleRoundRobin: true,
       groupDays: cal.championsLeague.groupDays, knockoutDays: cal.championsLeague.knockoutDays,
       neutral: 'final', prizePool: 2_500_000, reputation: 9500,
+    };
+  }
+  if (key === QUALIFYING_KEY) {
+    // Straight knockout, home matches, as many rounds as it takes to leave four standing.
+    const first = cal.championsLeague.groupDays[0];
+    const need = Math.max(1, knockoutRounds(entrants) - 2);
+    return {
+      size: 64, groups: 0, doubleRoundRobin: false,
+      groupDays: [], knockoutDays: QUALIFYING_LEAD.slice(-need).map((d) => first - d),
+      neutral: 'none', prizePool: 300_000, reputation: 6500,
     };
   }
   if (key === 'cont:CEV:2') {
@@ -134,6 +155,18 @@ export function knockoutRounds(entrants: number): number {
   let rounds = 0;
   while (size < entrants) { size *= 2; rounds++; }
   return rounds;
+}
+
+/** Rounds a cup's knockout is played to: the Champions League qualifying stops with four left. */
+export function cupKnockoutRounds(comp: Competition | undefined, seeds: number): number {
+  const all = knockoutRounds(seeds);
+  return comp?.key === QUALIFYING_KEY ? Math.max(1, all - 2) : all;
+}
+
+/** A knockout round's name in a cup: "Round 2" in the Champions League qualifying (its name says the rest), "Semi-final" elsewhere. */
+export function cupRoundName(comp: Competition | undefined, roundIdx: number, seeds: number): string {
+  if (comp?.key === QUALIFYING_KEY) return `Round ${roundIdx + 1}`;
+  return knockoutRoundName(roundIdx, knockoutRounds(seeds));
 }
 
 /** "Final", "Semi-final"… for a knockout round, counting back from the final. */
@@ -261,7 +294,7 @@ export function ensureCupCompetitions(world: World): void {
   }
 
   for (const conf of CONFEDERATIONS) {
-    for (const level of conf === 'CEV' ? [1, 2] : [1]) {
+    for (const level of conf === 'CEV' ? ['1', '2', 'Q'] : ['1']) {
       const key = `cont:${conf}:${level}`;
       if (byKey.has(key)) continue;
       const name = CONTINENTAL_NAMES[`${conf}:${level}`];
@@ -310,8 +343,9 @@ function drawEntrants(world: World, comps: Competition[], fromStandings: boolean
     if (set === undefined) { set = new Set(); taken.set(conf, set); }
     return set;
   };
-  // The Champions League draws first so the CEV Cup takes the next clubs down.
-  const ordered = [...comps].sort((a, b) => (a.key ?? '').localeCompare(b.key ?? ''));
+  // The Champions League draws first, then its qualifying takes the champions left, so the CEV Cup takes the next clubs down.
+  const rank = (k: string): number => (k === CL_KEY ? 0 : k === QUALIFYING_KEY ? 1 : 2);
+  const ordered = [...comps].sort((a, b) => rank(a.key ?? '') - rank(b.key ?? '') || (a.key ?? '').localeCompare(b.key ?? ''));
 
   for (const comp of ordered) {
     const key = comp.key ?? '';
@@ -323,6 +357,8 @@ function drawEntrants(world: World, comps: Competition[], fromStandings: boolean
       const champion = order[0];
       const second = cupWinner >= 0 && cupWinner !== champion ? cupWinner : order[1];
       comp.participants = [champion, second].filter((c): c is number => c !== undefined && c >= 0);
+    } else if (key === QUALIFYING_KEY) {
+      comp.participants = qualifyingEntrants(world, fromStandings, takenIn('CEV'));
     } else if (comp.kind === 'continental') {
       const [, conf, level] = key.split(':');
       comp.participants = continentalEntrants(world, conf as Confederation, Number(level), fromStandings, takenIn(conf));
@@ -337,7 +373,8 @@ function drawEntrants(world: World, comps: Competition[], fromStandings: boolean
 function continentalEntrants(
   world: World, conf: Confederation, level: number, fromStandings: boolean, taken: Set<number>,
 ): number[] {
-  const size = conf === 'CEV' ? 16 : 8;
+  // The Champions League keeps its last places for the clubs that come through the qualifying.
+  const size = conf === 'CEV' ? (level === 1 ? CL_SIZE - CL_QUALIFIERS : 16) : 8;
   const slots = SLOTS[conf === 'CEV' ? `CEV:${level}` : 'other'];
   const nations = NATIONS.map((_, i) => i)
     .filter((i) => NATIONS[i].confederation === conf)
@@ -368,6 +405,24 @@ function continentalEntrants(
     }
   }
   return seeded(world, out);
+}
+
+/** The Champions League qualifying: the champion of every European nation with no
+ *  place of its own in the Champions League, the strongest nations' first. */
+function qualifyingEntrants(world: World, fromStandings: boolean, taken: Set<number>): number[] {
+  const out: number[] = [];
+  NATIONS.map((_, i) => i)
+    .filter((i) => NATIONS[i].confederation === 'CEV')
+    .sort((a, b) => nationStrength(b) - nationStrength(a))
+    .forEach((n) => {
+      const champion = topFlightOrder(world, n, fromStandings).find((c) => !taken.has(c));
+      if (champion === undefined || out.length >= 64) return;
+      // A nation already in the Champions League sends nobody here.
+      if (topFlight(world, n)?.participants.some((c) => taken.has(c)) === true) return;
+      out.push(champion);
+      taken.add(champion);
+    });
+  return out;
 }
 
 /** The continental champions, the Champions League runner-up, and the best of
@@ -502,6 +557,20 @@ export function scheduleCupSeason(world: World): void {
     .filter(isCupCompetition)
     .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.id - b.id);
 
+  // The Champions League qualifying first: with four or fewer, they go straight through, the
+  // Champions League is filled up and drawn at once; otherwise it waits for the qualifying.
+  const fit = (c: number): boolean => world.clubs[c] !== undefined && world.clubs[c].players.length >= 7;
+  const qualifying = comps.find((c) => c.key === QUALIFYING_KEY);
+  const cl = comps.find((c) => c.key === CL_KEY);
+  let clWaits = false;
+  if (qualifying !== undefined && cl !== undefined) {
+    const entrants = qualifying.participants.filter(fit);
+    if (entrants.length > CL_QUALIFIERS) clWaits = true;
+    else {
+      qualifying.participants = [];
+      cl.participants = topUpChampionsLeague(world, [...cl.participants.filter(fit), ...entrants]);
+    }
+  }
   for (const comp of comps) {
     comp.fixtureIds = [];
     comp.cup = undefined;
@@ -514,8 +583,30 @@ export function scheduleCupSeason(world: World): void {
     const entrants = (comp.kind === 'cup' ? nationalCupEntrants(world, comp.nation) : comp.participants)
       .filter((c) => world.clubs[c] !== undefined && world.clubs[c].players.length >= 7);
     comp.participants = entrants;
-    if (entrants.length < 2) continue;
+    // The Champions League is drawn once its qualifying has been played.
+    if (comp.key === CL_KEY && clWaits) continue;
+    drawCup(world, comp, seasonStart);
+  }
+  entryNotices(world);
+}
 
+/** The Champions League's clubs, any place still empty going to the best of Europe's rest by reputation, seeded. */
+function topUpChampionsLeague(world: World, clubs: number[]): number[] {
+  const ins = new Set(clubs);
+  if (ins.size < CL_SIZE) {
+    const rest = world.clubs
+      .filter((c) => c.tier === 1 && NATIONS[c.nation]?.confederation === 'CEV' && !ins.has(c.id) && c.players.length >= 7)
+      .sort((a, b) => b.reputation - a.reputation);
+    for (const c of rest) { if (ins.size >= CL_SIZE) break; ins.add(c.id); }
+  }
+  return seeded(world, [...ins]);
+}
+
+/** Draw one cup for the season and put its first matches in the calendar. */
+function drawCup(world: World, comp: Competition, seasonStart: number): void {
+  const entrants = comp.participants;
+  if (entrants.length < 2) return;
+  {
     const format = formatFor(comp, entrants.length, calendarOf(world));
     const useGroups = format.groups > 0 && entrants.length >= format.groups * 3;
     const cup: CupState = {
@@ -536,7 +627,31 @@ export function scheduleCupSeason(world: World): void {
       scheduleKnockoutRound(world, comp, 0);
     }
   }
-  entryNotices(world);
+}
+
+/**
+ * The qualifying is over: the four left standing join the Champions League, the
+ * places still empty go to the best of the rest by reputation, and it is drawn.
+ */
+function closeQualifying(world: World, qualifying: Competition, winners: number[]): void {
+  const bracket = qualifying.cup?.bracket;
+  if (bracket !== null && bracket !== undefined) {
+    bracket.resolved = true;
+    bracket.finalOrder = winners;
+  }
+  const cl = world.competitions.find((c) => c.key === CL_KEY);
+  if (cl === undefined || cl.cup !== undefined) return;
+  cl.participants = topUpChampionsLeague(world, [...cl.participants, ...winners]);
+  drawCup(world, cl, world.season * DAYS_PER_SEASON);
+  const me = world.userClubId;
+  if (me >= 0 && winners.includes(me)) {
+    postMessage(world, {
+      subject: `${cl.name}: you're in`,
+      body: `${world.clubs[me].name} have come through the qualifying and will play in the ${cl.name} group stage.`,
+      from: 'CEV', competitionId: cl.id, category: 'matchday',
+    });
+  }
+  entryNotice(world, cl);
 }
 
 function newBracket(seeds: number[], firstRound: PlayoffTie[]): PlayoffGroup {
@@ -634,6 +749,19 @@ export function cupGroupTable(world: World, group: CupGroup): LeagueTableRow[] {
 /** Called once a day, after the day's matches: close group stages that are
  *  done, settle ties, draw the next rounds, crown the winners. */
 export function progressCups(world: World): void {
+  // A qualifying running late never holds up the Champions League: two days before its first
+  // matchday, the best of those still in it by reputation go through.
+  const q = world.competitions.find((c) => c.key === QUALIFYING_KEY);
+  const clWaiting = world.competitions.find((c) => c.key === CL_KEY);
+  if (q?.cup?.season === world.season && q.cup.bracket !== null && !q.cup.bracket.resolved && clWaiting !== undefined && clWaiting.cup === undefined) {
+    const first = world.season * DAYS_PER_SEASON + calendarOf(world).championsLeague.groupDays[0];
+    if (world.day >= first - 2) {
+      const b = q.cup.bracket;
+      const last = b.rounds[b.rounds.length - 1];
+      const alive = last.flatMap((t) => t.winnerSeed !== -1 ? [t.winnerSeed] : [t.homeSeed, t.awaySeed]).filter((x) => x >= 0).map((x) => b.seeds[x]);
+      closeQualifying(world, q, seeded(world, alive).slice(0, CL_QUALIFIERS));
+    }
+  }
   for (const comp of world.competitions) {
     const cup = comp.cup;
     if (cup === undefined || cup.season !== world.season) continue;
@@ -658,6 +786,10 @@ export function progressCups(world: World): void {
     }
     if (!round.every((t) => t.winnerSeed !== -1)) continue;
 
+    if (comp.key === QUALIFYING_KEY && round.length <= CL_QUALIFIERS) {
+      closeQualifying(world, comp, round.map((t) => bracket.seeds[t.winnerSeed]));
+      continue;
+    }
     if (round.length === 1) {
       crownWinner(world, comp, bracket);
       continue;
@@ -743,7 +875,7 @@ export function stageLabel(world: World, fixture: Fixture): string {
   const total = cup?.bracket !== null && cup?.bracket !== undefined
     ? knockoutRounds(cup.bracket.seeds.length)
     : cup?.roundDays.length ?? idx + 1;
-  return knockoutRoundName(idx, total);
+  return comp.key === QUALIFYING_KEY ? cupRoundName(comp, idx, 0) : knockoutRoundName(idx, total);
 }
 
 /** Whether a fixture is the final of a cup competition. */
@@ -795,10 +927,17 @@ function nextFixtureIn(world: World, comp: Competition, club: number): Fixture |
 export function entryNotices(world: World): void {
   const me = world.userClubId;
   if (me < 0) return;
+  for (const comp of world.competitions) entryNotice(world, comp);
+}
+
+/** The draw for one competition, when the user's club is in it. */
+function entryNotice(world: World, comp: Competition): void {
+  const me = world.userClubId;
+  if (me < 0) return;
   const club = world.clubs[me];
-  for (const comp of world.competitions) {
+  {
     const cup = comp.cup;
-    if (cup === undefined || cup.season !== world.season || !cup.entrants.includes(me)) continue;
+    if (cup === undefined || cup.season !== world.season || !cup.entrants.includes(me)) return;
     const next = nextFixtureIn(world, comp, me);
     const group = cup.groups.find((g) => g.clubIds.includes(me));
     let body: string;
@@ -831,7 +970,7 @@ function drawNotice(world: World, comp: Competition, roundIdx: number): void {
   const tie = bracket.rounds[roundIdx].find((t) => bracket.seeds[t.homeSeed] === me || bracket.seeds[t.awaySeed] === me);
   if (tie === undefined || tie.fixtureId < 0) return;
   const f = world.fixtures[tie.fixtureId];
-  const round = knockoutRoundName(roundIdx, knockoutRounds(bracket.seeds.length));
+  const round = cupRoundName(comp, roundIdx, bracket.seeds.length);
   const opp = world.clubs[opponentOf(f, me)];
   postMessage(world, {
     subject: round === 'Final' ? `${comp.name}: into the final` : `${comp.name}: ${round.toLowerCase()} draw`,
@@ -878,9 +1017,9 @@ function knockoutNotice(world: World, comp: Competition, tie: PlayoffTie, roundI
   if (home !== me && away !== me) return;
   const winner = bracket.seeds[tie.winnerSeed];
   const total = knockoutRounds(bracket.seeds.length);
-  if (winner === me || roundIdx === total - 1) return; // the final has its own notice
+  if (winner === me || (roundIdx === total - 1 && comp.key !== QUALIFYING_KEY)) return; // the final has its own notice
   const f = world.fixtures[tie.fixtureId];
-  const round = knockoutRoundName(roundIdx, total).toLowerCase();
+  const round = cupRoundName(comp, roundIdx, bracket.seeds.length).toLowerCase();
   postMessage(world, {
     subject: `${comp.name}: knocked out`,
     body: `${world.clubs[winner].name} beat ${world.clubs[me].name} ${Math.max(f.homeSets, f.awaySets)}-` +
@@ -952,10 +1091,14 @@ export function cupProgress(comp: Competition, clubId: number): {
   const seed = bracket.seeds.indexOf(clubId);
   if (seed < 0) return { stage: 'Group stage', alive: false, champion: false };
   const total = knockoutRounds(bracket.seeds.length);
+  const qualifying = comp.key === QUALIFYING_KEY;
   for (let r = 0; r < bracket.rounds.length; r++) {
     const tie = bracket.rounds[r].find((t) => t.homeSeed === seed || t.awaySeed === seed);
     if (tie === undefined) continue;
-    const name = knockoutRoundName(r, total);
+    const name = cupRoundName(comp, r, bracket.seeds.length);
+    if (qualifying && tie.winnerSeed === seed && r === cupKnockoutRounds(comp, bracket.seeds.length) - 1) {
+      return { stage: 'Qualified', alive: false, champion: false };
+    }
     if (tie.winnerSeed === -1) return { stage: name, alive: true, champion: false };
     if (tie.winnerSeed !== seed) return { stage: r === total - 1 ? 'Runners-up' : name, alive: false, champion: false };
     if (r === total - 1) return { stage: 'Winners', alive: false, champion: true };

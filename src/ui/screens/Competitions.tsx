@@ -310,7 +310,7 @@ export function CompetitionDetail(): JSX.Element | null {
         <section className="card comp-bracket">
           <div className="card-body">
             {cup.bracket !== null
-              ? <BracketView group={cup.bracket} world={world} />
+              ? <BracketView group={cup.bracket} world={world} comp={comp} />
               : <Empty>The knockout is drawn once the group stage is over.</Empty>}
           </div>
         </section>

@@ -5840,6 +5840,8 @@ tr.me.zone-up td:first-child, tr.me.zone-po td:first-child { box-shadow: inset 4
 .tr-learn { display: inline-flex; align-items: center; gap: 8px; }
 .tr-learn-bar { display: block; width: 54px; height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .tr-learn-bar i { display: block; height: 100%; border-radius: 3px; background: var(--gold); }
+.tr-make-main { flex: none; height: 22px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--gold); background: transparent; color: var(--gold); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tr-make-main:hover { background: var(--gold); color: var(--bg, #0b1626); }
 /* A hitter's understanding with the setter: five small bars, top right. */
 .lineup-card-link {
   position: absolute; right: 6px; top: 26px; z-index: 2; display: inline-flex; align-items: flex-end; gap: 2px;
@@ -8160,6 +8162,7 @@ tr.me.zone-up td:first-child, tr.me.zone-po td:first-child { box-shadow: inset 4
 .fam-meter { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fam-meter .fam-bar { flex: 1; min-width: 20px; }
 .fam-meter .fam-learning { flex: none; padding: 0 5px; border-radius: 4px; background: var(--gold-soft); font-size: 10px; }
+.fam-meter .fam-make-main { height: 18px; padding: 0 6px; font-size: 10px; }
 
 /* The radar has the side column to itself, and takes the height there is. */
 .content-fill .profile-side { overflow: hidden; }

@@ -18,7 +18,7 @@
 import { compareTableRows } from '../model/club.ts';
 import { Position } from '../model/positions.ts';
 import type { Highlight } from '../match/highlights.ts';
-import { cupGroupTable, cupProgress, isCupCompetition } from '../season/cups.ts';
+import { cupGroupTable, cupProgress, isCupCompetition, QUALIFYING_KEY } from '../season/cups.ts';
 import { finalStandingsOrder } from '../season/playoffs.ts';
 import { ordinal, postMessage } from './inbox.ts';
 import { averageRating, type CompetitionRecord } from './records.ts';
@@ -120,6 +120,8 @@ export function competitionReviewsDay(world: World, seasonOver = false): void {
       world.competitionFields[k] = [...entrants(comp)].sort((a, b) => squadStrength(world, b) - squadStrength(world, a));
     }
     if (world.reviewedCompetitions.includes(k)) continue;
+    // The Champions League qualifying has no winner to review: four go through, and the Champions League says so.
+    if (comp.key === QUALIFYING_KEY) continue;
     const over = finished(world, comp) || (seasonOver && comp.kind === 'league' && comp.table.some((r) => r.played > 0));
     if (!over) continue;
     world.reviewedCompetitions.push(k);
