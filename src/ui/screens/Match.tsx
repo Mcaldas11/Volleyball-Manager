@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type CSSProperties } from 'react';
-import { playoffGroupsShown, under21Zones } from '../../engine/world/under21Leagues.ts';
+import { playoffGroupsShown, under21Division, under21Zones } from '../../engine/world/under21Leagues.ts';
 import { championOf, pastLeagueTable, pastSeasonsOf } from '../../engine/season/pastSeasons.ts';
 import { predictionFor } from '../../engine/world/predictions.ts';
 import { RivalTag, Paged } from '../components.tsx';
@@ -735,8 +735,8 @@ export function LeagueTableView({ comp, titled = true }: { comp: Competition; ti
 
   const rows = [...comp.table].sort(compareTableRows);
   const { championship: champSize, relegation: relegationSize } = playoffBandSizes(comp);
-  // The under-21 divisions: up, down and the promotion playoff (under21Leagues.ts) — shown on both divisions.
-  const u21 = under21Zones(comp);
+  // The under-21 divisions (under21Leagues.ts): the last two of the first straight down, the second's playoff for promotion.
+  const u21 = under21Zones(world, comp);
   const groups = playoffGroupsShown(world, comp);
   const activeGroup = groups.find((grp) => grp.id === tab);
   const form = formByClub(comp, world);
@@ -839,7 +839,7 @@ export function LeagueTableView({ comp, titled = true }: { comp: Competition; ti
           </div>}
         </Card>
       )}
-      {tab !== 'stats' && activeGroup === undefined && past < 0 && u21.up + u21.down > 0 && (
+      {tab !== 'stats' && activeGroup === undefined && past < 0 && champSize === 0 && u21.up + u21.down > 0 && (
         <p className="legend">
           {u21.up > 0 && <><span className="zone-key up" /> Champions, promoted</>}
           {u21.playoffUp + u21.playoffDown > 0 && <><span className="zone-key po" /> Promotion playoff, best of three</>}
@@ -848,9 +848,12 @@ export function LeagueTableView({ comp, titled = true }: { comp: Competition; ti
       )}
       {tab !== 'stats' && activeGroup === undefined && past < 0 && champSize > 0 && (
         <p className="legend">
-          <span className="zone-key champ" /> Top {champSize}, championship playoff
+          <span className="zone-key champ" /> {under21Division(comp) === 2
+            ? `Top ${champSize}, promotion playoff, the two finalists go up`
+            : `Top ${champSize}, championship playoff`}
+          {u21.down > 0 && <><span className="zone-key releg" /> {`Last ${u21.down}, relegated`}</>}
           {relegationSize > 0 && (
-            <><span className="zone-key releg" /> Bottom {relegationSize}, relegation playoff</>
+            <><span className="zone-key releg" /> {`Bottom ${relegationSize}, relegation playoff`}</>
           )}
         </p>
       )}

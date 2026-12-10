@@ -5,11 +5,18 @@ import { compareTableRows } from '../model/club.ts';
 import { advanceDay, isSeasonOver, newSeasonContext, startSeason } from '../season/seasonEngine.ts';
 import { endSeason } from '../season/rollover.ts';
 import { NATION_BY_CODE } from './nations.ts';
+import { reviveWorld } from '../../ui/persistence.ts';
+import { finalStandingsOrder, playoffBandSizes, SERIES_WINS } from '../season/playoffs.ts';
+import { stageLabel } from '../season/cups.ts';
+import { PLAYOFF_ROUND_BASE, schedulePlayoffFixture } from '../season/schedule.ts';
+import { calendarOf } from './calendar.ts';
+import { buildSeasonPreview } from './seasonPreview.ts';
 import {
-  promotionPlayoff, under21Divisions, under21PromotionRelegation, under21Zones, UNDER21_DIV2_TIER, UNDER21_TIER,
+  dropPlacesOf, oldPromotionPlayoff, playoffGroupsShown, under21Divisions, under21PromotionRelegation, under21Zones,
+  UNDER21_DIV2_TIER, UNDER21_TIER,
 } from './under21Leagues.ts';
 import { generateWorld } from './worldGen.ts';
-import { stubManager, type World } from './world.ts';
+import { dayOfSeason, stubManager, type World } from './world.ts';
 
 /** A made-up file in the real-data shape: six clubs in Portugal's top flight. */
 function fakeDb(): RealDb {
@@ -53,76 +60,180 @@ test('beside a real top flight, the U21 second division: the under-21 sides of t
     assert.equal(w.competitions[w.clubs[side.under21Of].leagueId].tier, 2, 'of a second-tier club');
     assert.ok(side.players.length > 0, 'with a squad');
   }
-  // Shading: the first division's last down, the one above it to the playoff; the second's champions up, its runners-up to the playoff.
-  assert.deepEqual(under21Zones(d.first), { up: 0, playoffUp: 0, playoffDown: 1, down: 1 });
-  assert.deepEqual(under21Zones(d.second), { up: 1, playoffUp: 1, playoffDown: 0, down: 0 });
+  // Shading: the first division's last two down; the second's playoff places are its own.
+  assert.deepEqual(under21Zones(w, d.first), { up: 0, playoffUp: 0, playoffDown: 0, down: 2 });
+  assert.deepEqual(under21Zones(w, d.second), { up: 0, playoffUp: 0, playoffDown: 0, down: 0 });
+  // Both play off, and nobody plays off to stay up; the two who go down are kept out of it.
+  for (const c of [d.first, d.second]) {
+    assert.equal(c.hasPlayoffs, true);
+    assert.equal(playoffBandSizes(c).relegation, 0);
+  }
+  assert.equal(d.first.playoffTeams, 4, 'four of six: the last two are not in it');
   // Out of the senior pyramid: nobody moves there because of them.
   assert.equal(d.second.promotionSlots + d.second.relegationSlots, 0);
 });
 
-test('up and down: the champions and the playoff winners go up, the last and the playoff losers go down', () => {
-  const w = world(32);
-  const d = under21Divisions(w)[0];
-  const second = d.second!;
-  // A season played: each table in the order of its participants.
-  for (const comp of [d.first, second]) {
-    comp.table.forEach((r, i) => { r.played = 10; r.points = 100 - i * 5; });
-  }
-  const top = [...d.first.table].sort(compareTableRows).map((r) => r.clubId);
-  const below = [...second.table].sort(compareTableRows).map((r) => r.clubId);
-  const last = top[top.length - 1];
-  const holder = top[top.length - 2];
-  const champion = below[0];
-  const challenger = below[1];
-  // The playoff: the second division's runners-up won it.
-  d.first.playoffGroups.push({
-    id: 'promotion', label: 'U21 Promotion Playoff', seeds: [holder, challenger], rounds: [], currentRound: 0,
-    resolved: true, finalOrder: [challenger, holder],
-  });
-  const sizes = [d.first.participants.length, second.participants.length];
-  const moves = under21PromotionRelegation(w);
-  assert.deepEqual(moves.filter((m) => m.up).map((m) => m.clubId).sort(), [champion, challenger].sort());
-  assert.deepEqual(moves.filter((m) => !m.up).map((m) => m.clubId).sort(), [last, holder].sort());
-  for (const id of [champion, challenger]) {
-    assert.ok(d.first.participants.includes(id));
-    assert.equal(w.clubs[id].leagueId, d.first.id);
-    assert.equal(w.clubs[id].tier, UNDER21_TIER);
-  }
-  for (const id of [last, holder]) {
-    assert.ok(second.participants.includes(id));
-    assert.equal(w.clubs[id].leagueId, second.id);
-  }
-  assert.deepEqual([d.first.participants.length, second.participants.length], sizes, 'the divisions keep their size');
-  assert.ok(w.news.some((n) => n.headline.includes(`up to ${d.first.name}`)), 'the papers have it');
-});
+const sorted = (xs: readonly number[]): number[] => [...xs].sort((a, b) => a - b);
+const tableOrder = (c: { table: Parameters<typeof compareTableRows>[0][] }): number[] => [...c.table].sort(compareTableRows).map((r) => r.clubId);
 
-test('a season of the U21 divisions: the playoff is a best of three in the spring, and its result moves the sides', () => {
+test('a season of the U21 divisions: a title playoff, a promotion playoff, two up and two down', () => {
   const w = world(33);
   const ctx = newSeasonContext();
   startSeason(w, ctx);
-  const d = under21Divisions(w)[0];
+  const ds = under21Divisions(w);
+  const d = ds[0];
   const second = d.second!;
   while (!isSeasonOver(w)) advanceDay(w, ctx);
-  const po = promotionPlayoff(d)!;
-  assert.ok(po !== undefined, 'the playoff was drawn');
-  const top = [...d.first.table].sort(compareTableRows).map((r) => r.clubId);
-  const below = [...second.table].sort(compareTableRows).map((r) => r.clubId);
-  assert.deepEqual(po.seeds, [top[top.length - 2], below[1]], 'second from bottom against the runners-up');
-  assert.ok(po.resolved, 'played out');
-  const tie = po.rounds[0][0];
-  assert.equal(tie.winsNeeded, 2, 'a best of three');
-  const games = (tie.games ?? []).map((id) => w.fixtures[id]);
-  assert.ok(games.length >= 2 && games.length <= 3);
-  assert.equal(games[0].home, po.seeds[0], 'the first-division side at home in game one');
-  const [winner, loser] = po.finalOrder;
+
+  for (const comp of [d.first, second]) {
+    assert.equal(comp.playoffGroups.length, 1, 'one bracket each: no relegation or placement playoff');
+    const po = comp.playoffGroups[0];
+    const teams = playoffBandSizes(comp).championship;
+    assert.equal(po.id, 'championship');
+    assert.equal(po.label, comp === second ? 'Promotion Playoff' : 'Championship Playoff');
+    assert.deepEqual(po.seeds, tableOrder(comp).slice(0, teams), 'seeded from the table');
+    assert.ok(po.resolved, 'played out');
+    // The senior format: series of three up to the final, a single neutral match, and a third-place match.
+    for (const t of po.rounds.slice(0, -1).flat()) assert.equal(t.winsNeeded, SERIES_WINS);
+    const final = w.fixtures[po.rounds.at(-1)![0].fixtureId];
+    assert.equal(po.rounds.at(-1)![0].games, undefined);
+    assert.ok(final.neutralVenue);
+    assert.equal(stageLabel(w, final), comp === second ? 'Promotion playoff final' : 'Playoff final');
+    if (teams >= 4) assert.ok(po.thirdPlace !== undefined && po.thirdPlace.winnerSeed !== -1);
+    assert.equal(finalStandingsOrder(comp)[0], po.finalOrder[0], 'its winner is the champion');
+  }
+  // The under-21 sides never on the day their senior clubs play a league playoff match.
+  for (const id of [...d.first.fixtureIds, ...second.fixtureIds]) {
+    const f = w.fixtures[id];
+    if (f.round < PLAYOFF_ROUND_BASE) continue;
+    const seniors = [f.home, f.away].map((c) => w.clubs[c].under21Of!);
+    for (const o of w.fixturesByDay.get(f.day) ?? []) {
+      const x = w.fixtures[o];
+      if (x.round < PLAYOFF_ROUND_BASE || w.competitions[x.competitionId].kind !== 'league') continue;
+      assert.ok(!seniors.includes(x.home) && !seniors.includes(x.away), 'not on a senior playoff day');
+    }
+  }
+
+  const champion = d.first.playoffGroups[0].finalOrder[0];
+  const finalists = second.playoffGroups[0].finalOrder.slice(0, 2);
+  const last = tableOrder(d.first).slice(-2);
+  const before = { first: [...d.first.participants], second: [...second.participants] };
   endSeason(w, ctx);
-  assert.ok(d.first.participants.includes(below[0]), 'the champions are up');
-  assert.ok(second.participants.includes(top[top.length - 1]), 'the last are down');
-  assert.ok(d.first.participants.includes(winner), 'the playoff winners play in the first division');
-  assert.ok(second.participants.includes(loser), 'its losers in the second');
-  // And the new season is drawn with them where they now are.
-  assert.ok(d.first.table.some((r) => r.clubId === below[0]));
-  assert.ok(d.first.fixtureIds.some((id) => w.fixtures[id].home === winner || w.fixtures[id].away === winner));
+  assert.equal(w.history.at(-1)!.champions.find((c) => c.competitionId === d.first.id)!.winner, champion);
+  assert.deepEqual(sorted(d.first.participants.filter((c) => !before.first.includes(c))), sorted(finalists), 'the two finalists up');
+  assert.deepEqual(sorted(second.participants.filter((c) => !before.second.includes(c))), sorted(last), 'the last two down');
+  assert.ok(d.first.participants.includes(champion), 'the champions stay');
+  assert.deepEqual([d.first.participants.length, second.participants.length], [before.first.length, before.second.length], 'the divisions keep their size');
+  for (const id of finalists) {
+    assert.equal(w.clubs[id].leagueId, d.first.id);
+    assert.equal(w.clubs[id].tier, UNDER21_TIER);
+  }
+  for (const id of last) assert.equal(w.clubs[id].leagueId, second.id);
+  assert.ok(w.news.some((n) => n.headline.includes(`up to ${d.first.name}`)), 'the papers have it');
+  // And the new season is drawn with them where they now are, its brackets to come.
+  assert.ok(finalists.every((id) => d.first.table.some((r) => r.clubId === id)));
+  assert.ok(d.first.hasPlayoffs && second.hasPlayoffs && d.first.playoffGroups.length === 0);
+  // Every nation's divisions the same.
+  for (const x of ds) assert.equal(x.first.table.length, x.first.participants.length);
+});
+
+test('the manager of an under-21 side: the drop places in the board\'s target, and word of his playoff', () => {
+  const w = world(34);
+  const ctx = newSeasonContext();
+  startSeason(w, ctx);
+  const d = under21Divisions(w)[0];
+  assert.equal(dropPlacesOf(w, d.first), 2);
+  assert.equal(dropPlacesOf(w, d.second!), 0);
+  const n = d.first.participants.length;
+  for (const c of d.first.participants) assert.ok(w.clubs[c].boardExpectation <= n - 2, 'the board wants him up');
+  const start = calendarOf(w).playoffStart;
+  while (dayOfSeason(w) < start) advanceDay(w, ctx);
+  const leader = tableOrder(d.second!)[0];
+  w.userClubId = leader;
+  for (let i = 0; i < 3; i++) advanceDay(w, ctx);
+  const m = w.messages.find((x) => x.subject.endsWith('into the promotion playoff'));
+  assert.ok(m !== undefined && m.body.includes('reach the final go up'), 'told of the playoff');
+});
+
+/** A world as a save from before these playoffs had it. */
+function oldSave(seed: number): { w: World; ctx: ReturnType<typeof newSeasonContext> } {
+  const w = world(seed);
+  for (const c of w.competitions) if (c.under21 === true) { c.hasPlayoffs = false; c.playoffTeams = 8; }
+  const ctx = newSeasonContext();
+  startSeason(w, ctx);
+  return { w, ctx };
+}
+
+test('a save from before, in mid-season: the new playoffs this season, as they are still to be drawn', () => {
+  const { w, ctx } = oldSave(35);
+  while (dayOfSeason(w) < 200) advanceDay(w, ctx);
+  const back = reviveWorld(structuredClone(w));
+  const d = under21Divisions(back)[0];
+  assert.ok(d.first.hasPlayoffs && d.second!.hasPlayoffs);
+  assert.equal(d.first.playoffTeams, 4);
+  while (dayOfSeason(back) <= calendarOf(back).playoffStart) advanceDay(back, ctx);
+  assert.equal(d.first.playoffGroups[0].label, 'Championship Playoff');
+  assert.equal(d.second!.playoffGroups[0].label, 'Promotion Playoff');
+});
+
+test('a save whose old playoff was drawn: it is played out, and the new ones come the season after', () => {
+  const { w, ctx } = oldSave(36);
+  const start = calendarOf(w).playoffStart;
+  while (dayOfSeason(w) <= start) advanceDay(w, ctx);
+  // The old rules' bracket, as that version drew it: second from bottom against the runners-up.
+  let d = under21Divisions(w)[0];
+  const holder = tableOrder(d.first).at(-2)!;
+  const challenger = tableOrder(d.second!)[1];
+  const id = schedulePlayoffFixture(w, d.first, w.day + 2, 0, holder, challenger);
+  d.first.playoffGroups.push({
+    id: 'promotion', label: 'U21 Promotion Playoff', seeds: [holder, challenger], currentRound: 0, resolved: false, finalOrder: [],
+    rounds: [[{ homeSeed: 0, awaySeed: 1, fixtureId: id, winnerSeed: -1, winsNeeded: 2, games: [id] }]],
+  });
+  const back = reviveWorld(structuredClone(w));
+  d = under21Divisions(back)[0];
+  const second = d.second!;
+  assert.equal(d.first.hasPlayoffs, false, 'this season as it was');
+  assert.deepEqual(under21Zones(back, d.first), { up: 0, playoffUp: 0, playoffDown: 1, down: 1 });
+  assert.equal(playoffGroupsShown(back, second).length, 1);
+  while (!isSeasonOver(back)) advanceDay(back, ctx);
+  const po = oldPromotionPlayoff(d)!;
+  assert.ok(po.resolved, 'played out');
+  const [winner, loser] = po.finalOrder;
+  const [best, worst] = [tableOrder(second)[0], tableOrder(d.first).at(-1)!];
+  const sizes = [d.first.participants.length, second.participants.length];
+  endSeason(back, ctx);
+  assert.ok(d.first.participants.includes(best) && d.first.participants.includes(winner));
+  assert.ok(second.participants.includes(worst) && second.participants.includes(loser));
+  assert.deepEqual([d.first.participants.length, second.participants.length], sizes);
+  assert.ok(d.first.hasPlayoffs && second.hasPlayoffs, 'the new playoffs from here on');
+});
+
+test('where everyone stands as the season closes decides it, the playoff first and not the table', () => {
+  const w = world(32);
+  const d = under21Divisions(w)[0];
+  const second = d.second!;
+  for (const comp of [d.first, second]) comp.table.forEach((r, i) => { r.played = 10; r.points = 100 - i * 5; });
+  const top = tableOrder(d.first);
+  const below = tableOrder(second);
+  second.playoffGroups.push({
+    id: 'championship', label: 'Promotion Playoff', seeds: below.slice(0, 4), rounds: [], currentRound: 1,
+    resolved: true, finalOrder: [below[3], below[2], below[0], below[1]],
+  });
+  const moves = under21PromotionRelegation(w);
+  assert.deepEqual(moves.filter((m) => m.up).map((m) => m.clubId), [below[3], below[2]]);
+  assert.deepEqual(sorted(moves.filter((m) => !m.up).map((m) => m.clubId)), sorted(top.slice(-2)));
+});
+
+test('the season preview of an under-21 league: two to go down from the first division, none from the second', () => {
+  const w = world(37);
+  const ctx = newSeasonContext();
+  startSeason(w, ctx);
+  const d = under21Divisions(w)[0];
+  w.userClubId = d.first.participants[0];
+  while (dayOfSeason(w) < calendarOf(w).leagueStart) advanceDay(w, ctx);
+  assert.equal(buildSeasonPreview(w)!.relegation.length, 2);
+  w.userClubId = d.second!.participants[0];
+  assert.deepEqual(buildSeasonPreview(w)?.relegation ?? [], []);
 });
 
 test('U21 league stats: a first-team player who played for the under-21 side counts for that side', async () => {

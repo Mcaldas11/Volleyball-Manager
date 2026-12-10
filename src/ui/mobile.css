@@ -142,3 +142,72 @@ html.phone .look-parts { padding-top: 7px; }
 html.phone .look-tabs button { padding: 7px 4px 6px; }
 html.phone .look-panel-foot { padding: 6px 12px; }
 html.phone .look-slider-ends { display: none; }
+
+/* Rotations: the court, the orders and the play side by side, the screen running longer to hold them. */
+html.phone .vm-shell .content > .view-fade:has(.tactical-rotation-workspace) { height: max(100%, 720px); }
+html.phone .vm-shell .tactical-rotation-workspace { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+html.phone .vm-shell .tactical-rotation-workspace > .card { grid-column: auto !important; grid-row: auto !important; min-height: 0; }
+html.phone .vm-shell .tactical-rotation-workspace > .card > .card-body { overflow-y: auto !important; }
+
+/* Every screen moves under the finger: some hide what doesn't fit on a desktop, where everything does. A list
+   at its end hands the swipe on to the screen. */
+html.phone .vm-shell:not(.vm-match-play) .content { overflow-x: hidden; overflow-y: auto; }
+html.phone .vm-shell:not(.vm-match-play) .content > .view-fade { overflow: visible; }
+html.phone .vm-shell:not(.vm-match-play) .content * { overscroll-behavior: auto; }
+
+/* Lists stacked one over the other: each whole, the screen scrolling past them. */
+html.phone .vm-shell .content > .view-fade:has(.room-grid, .ach-grid) { height: auto; min-height: 100%; flex: none; }
+html.phone .vm-shell .content > .view-fade :is(.athlete-room, .room-grid, .ach-grid) { flex: none !important; height: auto !important; }
+html.phone .vm-shell .content.content-fill > .view-fade > :is(.room-grid, .ach-grid) > .card { flex: none !important; min-height: auto !important; height: auto !important; }
+html.phone .vm-shell :is(.room-grid, .ach-grid) { display: flex; flex-direction: column; gap: 10px; flex: none; height: auto; max-height: none; overflow: visible; }
+html.phone .vm-shell :is(.room-card, .ach-card),
+html.phone .vm-shell :is(.room-card, .ach-card) > .card-body,
+html.phone .vm-shell :is(.room-card, .ach-card) :is(.room-list, .ach-list) { flex: none !important; min-height: 0; height: auto !important; max-height: none !important; overflow: visible !important; }
+
+/* Panels side by side that need a taller window than a phone has. */
+html.phone .vm-shell .content > .view-fade:has(.finance-workspace) { height: max(100%, 860px); }
+html.phone .vm-shell .content > .view-fade:has(.intl) { height: max(100%, 760px); }
+html.phone .vm-shell .content > .view-fade:has(.bureau-profile) { height: max(100%, 760px); }
+html.phone .vm-shell .content > .view-fade:has(.athlete-training) { height: max(100%, 620px); }
+html.phone .vm-shell .bureau-profile .cp-foot { height: 190px !important; min-height: 190px; flex: none !important; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) !important; }
+
+/* Job Centre: tighter cells, so the Apply button is never pushed off the side. */
+html.phone .vm-shell .view-fade:has(.jobs-filters) .table-wrap > table :is(th, td) { padding-inline: 6px; }
+
+/* Preferences: the list of sections scrolls on its own, beside the settings. */
+html.phone .prefs-body > * { min-height: 0; max-height: 100%; overflow-y: auto; }
+
+/* Screens whose lists need a taller window than a phone has: they run longer and scroll. */
+html.phone .vm-shell .content > .view-fade:has(.portal-page) { height: max(100%, 680px); }
+html.phone .vm-shell .content > .view-fade:has(.athlete-academy) { height: max(100%, 860px); }
+html.phone .vm-shell .content > .view-fade:has(.fixtures-layout.with-report) { height: max(100%, 980px); }
+html.phone .vm-shell .content > .view-fade:has(.profile-details) { height: max(100%, 960px); }
+/* Beside a match report the schedule gives up its competition column. */
+html.phone .vm-shell .fixtures-layout.with-report .fixtures-scroll :is(th, td):nth-child(2) { display: none; }
+html.phone .vm-shell .sorders-table :is(th, td) { padding-inline: 4px; }
+html.phone .vm-shell .sorders-table .dd { max-width: 118px; }
+html.phone .vm-shell .sorders-table .segmented-sm button { padding-inline: 4px; }
+/* Individual training: the season change column gives way to the controls. */
+html.phone .vm-shell .tr-individual .table-wrap > table :is(th, td):last-child { display: none; }
+html.phone .vm-shell .tr-individual .table-wrap .dd { max-width: 92px; }
+/* The live match's side columns: each card whole, the column scrolling. */
+html.phone .vm-shell .lv-main > .lv-col:has(.lv-stats-card, .lv-points-card) { overflow-x: hidden; overflow-y: auto; }
+html.phone .vm-shell .lv-col > :is(.lv-stats-card, .lv-points-card) { flex: none; min-height: 150px; }
+
+/* Season preview and Legacy: the last column, which a narrow window leaves out, runs below the rest. */
+html.phone .vm-shell .content > .view-fade:has(.sp-grid, .lg-grid) { height: max(100%, 1000px); }
+html.phone :is(.sp-grid, .lg-grid) { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+html.phone :is(.sp-grid > .sp-col, .lg-grid > .lg-col):last-child { display: flex; flex-direction: row; grid-column: 1 / -1; }
+html.phone :is(.sp-grid > .sp-col, .lg-grid > .lg-col):last-child > .card { flex: 1 1 0 !important; min-width: 0; }
+
+/* Staff hires: the table closes up so its buttons stay in the card. */
+html.phone .vm-shell .rc-scroll > table :is(th, td) { padding-inline: 3px; white-space: normal; }
+html.phone .vm-shell .rc-scroll > table button { padding-inline: 8px; }
+
+/* The teams coming out: smaller faces, so every name keeps its line. */
+.mi-name, .mi-tag { flex: none; }
+html.phone .mi .player-face { width: 48px !important; height: 48px !important; }
+html.phone .mi-head .mi-crest { zoom: 0.65; }
+html.phone .mi-card { gap: 3px; }
+html.phone .mi-name { padding: 3px 14px; font-size: 13.5px; }
+html.phone .mi-court, html.phone .mi-staff { padding-block: 8px; }

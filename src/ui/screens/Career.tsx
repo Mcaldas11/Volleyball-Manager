@@ -1,3 +1,4 @@
+import { formerPlayer } from '../backgroundEditor.tsx';
 import { InterestButton } from '../nationCoach.tsx';
 import { listPage, useListPages, tierName } from '../components.tsx';
 import { nationalContractAskBlock, nationalCoachName, nationName, rankingFor } from '../../engine/world/internationals.ts';
@@ -378,6 +379,7 @@ export function CareerScreen(): JSX.Element {
           <h2>{name}</h2>
           <span>{world.year - m.birthYear} years old (born {m.birthYear})</span>
           <span><Flag nation={m.nation} /> {NATIONS[m.nation]?.name ?? '—'}</span>
+          {formerPlayer(m.background) !== null && <span>{formerPlayer(m.background)}</span>}
         </div>
         <div className="cp-contract">
           {club !== null ? (

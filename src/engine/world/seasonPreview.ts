@@ -18,6 +18,7 @@ import { PHILOSOPHY_TEXT, philosophyOf } from './board.ts';
 import { ordinal, postMessage } from './inbox.ts';
 import { paperStrength, predictionFor } from './predictions.ts';
 import { seasonLabel } from '../season/pastSeasons.ts';
+import { dropPlacesOf } from './under21Leagues.ts';
 import type { Competition, World } from './world.ts';
 
 export interface PreviewSigning {
@@ -68,8 +69,9 @@ export interface SeasonPreview {
 const SIGNINGS = 6;
 const WATCH = 5;
 
-/** The sides at the foot of the tips the paper calls relegation candidates: the league's drop places, one at least. */
-function dropPlaces(comp: Competition): number {
+/** The sides at the foot of the tips the paper calls relegation candidates: the league's drop places, one at least — in an under-21 league, exactly those that go down. */
+function dropPlaces(world: World, comp: Competition): number {
+  if (comp.under21 === true) return dropPlacesOf(world, comp);
   return Math.max(1, Math.min(3, comp.relegationSlots > 0 ? comp.relegationSlots : 1));
 }
 
@@ -112,8 +114,8 @@ export function buildSeasonPreview(world: World): SeasonPreview | null {
   }));
 
   const favourites = order.slice(0, 3);
-  const drop = dropPlaces(comp);
-  const relegation = order.slice(-drop);
+  const drop = dropPlaces(world, comp);
+  const relegation = drop > 0 ? order.slice(-drop) : [];
   // The dark horses: from the middle of the tips, the sides the papers may have underrated —
   // a squad stronger than its tip, or a busy summer.
   const middle = clubs.filter((c) => c.tipped > 3 && c.tipped <= order.length - drop);

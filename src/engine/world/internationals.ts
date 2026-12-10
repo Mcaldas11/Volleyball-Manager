@@ -63,6 +63,7 @@ import { PlayerFlag } from '../model/players.ts';
 import { Position } from '../model/positions.ts';
 import { pickLineup } from '../season/seasonEngine.ts';
 import { ensureManagerAttributes, type ManagerContract } from './career.ts';
+import { backgroundReputation } from './coachBackground.ts';
 import { postMessage } from './inbox.ts';
 import { CONFEDERATIONS, NATIONS, type Confederation } from './nations.ts';
 import { baseNation, isYouthSide, sideAge, sideSuffix, youthSide, type YouthAge } from './sides.ts';
@@ -1815,7 +1816,11 @@ export function nationStanding(world: World, nation: number): number {
  */
 export function startNationalCareer(world: World, nation: number): void {
   if (world.career.jobs.length === 0 && world.userClubId < 0) {
-    world.career.reputation = Math.round(Math.max(600, nationStanding(world, nation) * 0.7));
+    // His own name, if his background gave him one.
+    const background = world.manager.background;
+    world.career.reputation = background !== undefined
+      ? Math.max(world.career.reputation, backgroundReputation(background))
+      : Math.round(Math.max(600, nationStanding(world, nation) * 0.7));
   }
   appointNationalCoach(world, nation);
 }

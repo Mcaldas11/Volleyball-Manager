@@ -61,7 +61,7 @@ export function CoursesScreen(): JSX.Element {
   return (
     <>
       <div className="tiles">
-        <StatTile label="Licence" value={licence !== null ? LICENCE_NAMES[licence] : 'None'} sub="Level 2, Level 1, then the Pro licence" />
+        <StatTile label="Licence" value={licence !== null ? LICENCE_NAMES[licence] : 'None'} sub="Three national levels, then the FIVB's three" />
         <StatTile label="On a course" value={running?.name ?? 'No'}
           sub={career.course !== undefined ? <>done {g.dateLabelForDay(career.course.until)} <Bar value={progress * 100} wide /></> : 'one at a time, alongside the job'} />
         <StatTile label="Clinics this season" value={(career.clinics ?? []).filter((c) => c.season === world.season).length}

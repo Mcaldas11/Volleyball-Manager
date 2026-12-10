@@ -27,7 +27,7 @@ import {
   type Competition, type CompetitionKind, type CupGroup, type CupState, type Fixture, type PlayoffGroup,
   type PlayoffTie, type World,
 } from '../world/world.ts';
-import { buildFirstRound, buildNextRound, computeFinalOrder, finalStandingsOrder, playoffTieOf } from './playoffs.ts';
+import { buildFirstRound, buildNextRound, computeFinalOrder, finalStandingsOrder, playoffTieOf, PROMOTION_PLAYOFF_LABEL } from './playoffs.ts';
 import { PLAYOFF_ROUND_BASE, roundRobin } from './schedule.ts';
 
 // ---- Formats ----------------------------------------------------------------
@@ -859,10 +859,12 @@ export function stageLabel(world: World, fixture: Fixture): string {
     if (fixture.round < PLAYOFF_ROUND_BASE) return `Matchday ${fixture.round + 1}`;
     const at = playoffTieOf(comp, fixture.id);
     if (at === null) return 'Playoffs';
+    const promotion = at.group.label === PROMOTION_PLAYOFF_LABEL;
     const name = at.group.id === 'relegation' ? 'Relegation playoff'
       : at.group.id === 'placement' ? 'Placement playoff'
-        : at.stage === 'final' ? 'Playoff final' : at.stage === 'thirdPlace' ? 'Third-place match'
-          : at.stage === 'semi' ? 'Playoff semi-final' : 'Playoff quarter-final';
+        : at.stage === 'final' ? (promotion ? 'Promotion playoff final' : 'Playoff final') : at.stage === 'thirdPlace' ? 'Third-place match'
+          : at.stage === 'semi' ? (promotion ? 'Promotion playoff semi-final' : 'Playoff semi-final')
+            : promotion ? 'Promotion playoff quarter-final' : 'Playoff quarter-final';
     // A best-of-three series: which game this is.
     return at.game !== null ? `${name} · Game ${at.game}` : name;
   }

@@ -26,9 +26,10 @@ import type { Rng } from '../core/rng.ts';
 import { compareTableRows, type Club } from '../model/club.ts';
 import { NO_CLUB } from '../model/players.ts';
 import { isCupCompetition, isCupFinal, stageLabel } from '../season/cups.ts';
-import { playoffTieOf, tieHasFixture } from '../season/playoffs.ts';
+import { playoffTieOf, PROMOTION_PLAYOFF_LABEL, tieHasFixture } from '../season/playoffs.ts';
 import { PLAYOFF_ROUND_BASE } from '../season/schedule.ts';
 import { cityBankFor } from './cities.ts';
+import { dropPlacesOf } from './under21Leagues.ts';
 import { rivalryInfo } from './rivals.ts';
 import { nationalTeamOf, nationName, squadOf, userNation, type IntlMatch, type Tournament } from './internationals.ts';
 import { baseNation } from './sides.ts';
@@ -297,15 +298,16 @@ function contextFor(world: World, f: Fixture, kind: InterviewKind): { ctx: Ctx; 
       tags.add('knockout');
       occasions.push('Third-place match');
     } else if (group?.id === 'championship') {
+      const promotion = group.label === PROMOTION_PLAYOFF_LABEL;
       if (round?.length === 1) {
         tags.add('final').add('titleDecider');
-        occasions.push('Championship final');
+        occasions.push(promotion ? 'Promotion playoff final' : 'Championship final');
       } else if (round?.length === 2) {
         tags.add('semi');
-        occasions.push('Playoff semi-final');
+        occasions.push(promotion ? 'Promotion playoff semi-final' : 'Playoff semi-final');
       } else {
         tags.add('knockout');
-        occasions.push('Playoff quarter-final');
+        occasions.push(promotion ? 'Promotion playoff quarter-final' : 'Playoff quarter-final');
       }
     } else if (group?.id === 'relegation') {
       tags.add('relegation').add('relegationPlayoff');
@@ -354,8 +356,8 @@ function contextFor(world: World, f: Fixture, kind: InterviewKind): { ctx: Ctx; 
       tags.add('leaders');
       occasions.push('Against the leaders');
     }
-    const drop = Math.max(1, league.relegationSlots);
-    if (league.relegationSlots > 0 && ownPos > league.participants.length - drop - 1 && played >= half / 2) {
+    const drop = dropPlacesOf(world, league);
+    if (drop > 0 && ownPos > league.participants.length - drop - 1 && played >= half / 2) {
       tags.add('relegation');
       occasions.push('Relegation battle');
     }

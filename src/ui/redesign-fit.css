@@ -866,7 +866,7 @@ html.short-window .finance-workspace .finance-wage-head + .vm-progress {
 html.short-window .finance-workspace .finance-ring {
   transform: scale(0.8);
 }
-/* The budgets at their own height, packed at the top; key contracts fill what is left (as many as fit). */
+/* The budgets at their own height, packed at the top; key contracts fill what is left, the rest under the wheel. */
 .finance-control > .vm-panel:first-child .vm-panel-body {
   justify-content: flex-start !important;
   gap: 10px !important;
@@ -876,7 +876,9 @@ html.short-window .finance-workspace .finance-ring {
   flex-direction: column;
   gap: 4px;
   min-height: 0;
-  overflow: hidden;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .finance-control > .vm-panel:last-child .finance-contract {
   flex: none;
@@ -4154,3 +4156,16 @@ html.phone .deal-tr { grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.3fr
 html.phone .deal-tr > span { padding: 6px 8px; }
 html.phone .deal-actions { padding: 8px 12px; }
 html.phone .deal-actions button { padding: 8px 12px; }
+
+/* ---- No table ever moves sideways: in a narrower window its cells close up ---- */
+@media (max-width: 1440px) {
+  .vm-shell :is(.sp-scroll, .tr-individual .table-wrap, .rc-scroll) > table :is(th, td) { padding-inline: 5px; }
+  .vm-shell .tr-individual .table-wrap .dd-trigger { min-width: 0; padding-inline: 8px; }
+  .md-banner-trip { white-space: nowrap; }
+}
+/* The selected player's panel scrolls when the window is too short for all of it. */
+html.short-window .vm-shell .athlete-roster-grid > .athlete-dossier { overflow-x: hidden !important; overflow-y: auto !important; }
+html.short-window .athlete-dossier > .athlete-key-attributes { flex: none; }
+/* A short window: the nation's column scrolls as one, its lists whole. */
+html.short-window .vm-shell .intl-side { overflow-x: hidden !important; overflow-y: auto !important; }
+html.short-window .vm-shell .intl-side > :is(.intl-list, .intl-honours).paged { flex: none !important; height: auto !important; max-height: none !important; overflow: visible !important; }

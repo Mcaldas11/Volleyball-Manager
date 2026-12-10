@@ -17,6 +17,7 @@
  */
 
 import { alignUnder21Contracts } from '../engine/world/under21Contracts.ts';
+import { reviveUnder21Playoffs } from '../engine/world/under21Leagues.ts';
 import { addUniquePlayers } from '../engine/world/uniquePlayers.ts';
 import { setNationsGame } from '../engine/world/nations.ts';
 import { Rng } from '../engine/core/rng.ts';
@@ -229,6 +230,8 @@ export function reviveWorld(raw: World): World {
   for (const comp of raw.competitions) {
     comp.playoffGroups ??= [];
   }
+  // Saves from before the under-21 divisions had title and promotion playoffs: this season's, if still to be drawn.
+  reviveUnder21Playoffs(raw);
   // Saves from before the divisions traded clubs evenly: as many places down as up.
   balanceRelegationSlots(raw);
   // Saves from before pre-match interviews existed have neither field.

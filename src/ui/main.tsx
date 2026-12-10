@@ -5,6 +5,7 @@ import './styles.css';
 import './redesign.css';
 import './redesign-fit.css';
 import './mobile.css';
+import './coachBackground.css';
 import { watchWindowFit } from './fitWindow.ts';
 import { watchRangeFill } from './rangeFill.ts';
 import { startLanguage } from './language.ts';

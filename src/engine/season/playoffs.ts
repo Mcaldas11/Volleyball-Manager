@@ -26,6 +26,7 @@
  */
 
 import { calendarOf } from '../world/calendar.ts';
+import { under21Division } from '../world/under21Leagues.ts';
 import { compareTableRows } from '../model/club.ts';
 import {
   PLAYOFF_ROUND_BASE, PLAYOFF_ROUND_GAP, schedulePlayoffFixture, SERIES_GAME_GAP,
@@ -33,6 +34,9 @@ import {
 import {
   dayOfSeason, type Competition, type PlayoffGroup, type PlayoffGroupId, type PlayoffTie, type World,
 } from '../world/world.ts';
+
+/** A title playoff that settles who goes up instead: the U21 second divisions' (see under21Leagues.ts). */
+export const PROMOTION_PLAYOFF_LABEL = 'Promotion Playoff';
 
 /** Wins that take a playoff series: a best of three. */
 export const SERIES_WINS = 2;
@@ -181,7 +185,9 @@ function makeGroup(
     id, label, seeds, rounds: [], currentRound: 0, resolved: false, finalOrder: [],
   };
   const round0 = buildFirstRound(seeds.length);
-  const day = world.day + 3;
+  // The under-21 sides a day after the seniors, whose young players they field: the days between
+  // games and rounds being the same, the two brackets never fall on one day.
+  const day = world.day + 3 + (comp.under21 === true ? 1 : 0);
   // A band of two is its own final.
   const single = id === 'championship' && round0.length === 1;
   for (const tie of round0) {
@@ -278,10 +284,12 @@ function createPlayoffGroups(world: World, comp: Competition): void {
   const placementSeeds = sorted.slice(champSize, champSize + placementSize);
   const relegationSeeds = sorted.slice(champSize + placementSize);
 
+  const champLabel = under21Division(comp) === 2 ? PROMOTION_PLAYOFF_LABEL : 'Championship Playoff';
   if (championshipSeeds.length >= 2) {
-    comp.playoffGroups.push(makeGroup(world, comp, 'championship', 'Championship Playoff', championshipSeeds));
+    comp.playoffGroups.push(makeGroup(world, comp, 'championship', champLabel, championshipSeeds));
   }
-  if (placementSeeds.length >= 2) {
+  // The under-21 leagues play off for the title, or for promotion, and nothing else.
+  if (placementSeeds.length >= 2 && comp.under21 !== true) {
     const label = `${ordinal(champSize + 1)}–${ordinal(champSize + placementSize)} Place Playoff`;
     comp.playoffGroups.push(makeGroup(world, comp, 'placement', label, placementSeeds));
   }
@@ -290,15 +298,7 @@ function createPlayoffGroups(world: World, comp: Competition): void {
   }
 }
 
-/** A bracket of its own, outside a league's bands: the under-21 promotion playoff (see under21Leagues.ts),
- *  its first round drawn three days on, each tie a best of three. */
-export function openPlayoffGroup(world: World, comp: Competition, id: PlayoffGroupId, label: string, seeds: number[]): PlayoffGroup {
-  const group = makeGroup(world, comp, id, label, seeds);
-  comp.playoffGroups.push(group);
-  return group;
-}
-
-/** A day of such a bracket: results read, the next game or round scheduled, or the bracket resolved. */
+/** A day of a bracket outside a league's bands — the promotion playoff an older save's U21 divisions drew (see under21Leagues.ts): results read, the next game or round scheduled, or the bracket resolved. */
 export function advancePlayoffGroup(world: World, comp: Competition, group: PlayoffGroup): void {
   if (!group.resolved) advanceGroup(world, comp, group);
 }

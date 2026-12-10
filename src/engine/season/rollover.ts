@@ -132,7 +132,7 @@ export function endSeason(world: World, ctx: SeasonContext): RolloverReport {
   const legacyClub = world.userClubId;
   const legacyLeague = world.clubs[legacyClub]?.leagueId ?? -1;
   applyPromotionRelegation(world, report);
-  // The under-21 divisions trade their sides too: the champions and the playoff's winners up.
+  // The under-21 divisions trade their sides too: the promotion playoff's first two up, the last two down.
   under21PromotionRelegation(world);
   // Every board judges its coach's season — before the summer's contracts
   // run out, so a club that parts with the user renews its own players.

@@ -57,10 +57,12 @@ test('coaching courses: the licences in order, clinics once a season, the club p
   const attrs = ensureManagerAttributes(world);
   for (const k of Object.keys(attrs) as Array<keyof typeof attrs>) attrs[k] = Math.min(attrs[k], 15);
   const L1 = COURSES.find((c) => c.id === 'L1')!;
-  assert.match(courseBlock(world, L1)!, /Level 2/);
+  assert.match(courseBlock(world, L1)!, /National Level II /);
 
   const tactical = attrs.coachTactical;
   const rep = world.career.reputation;
+  assert.match(courseBlock(world, COURSES.find((c) => c.id === 'L2')!)!, /National Level I /);
+  world.career.licence = 'N1';
   assert.ok(startCourse(world, 'L2').ok);
   assert.equal(club.finances.balance, 1_000_000 - 5_000, 'the club pays');
   assert.match(courseBlock(world, COURSES.find((c) => c.id === 'serveReceive')!)!, /one at a time/);

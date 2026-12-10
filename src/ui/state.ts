@@ -41,6 +41,7 @@ import { askBoardToBack, askBoardToBackStaff } from '../engine/world/boardBackin
 import { setUiGame } from './gameGender.ts';
 import { arrangeFriendly, frameOf, toggleFrame, toggleWatch } from '../engine/world/nationalExtras.ts';
 import { recommendToYouthSide, sentDownTo, toggleSendDown } from '../engine/world/youthNational.ts';
+import { spendTheRest, type CoachBackground } from '../engine/world/coachBackground.ts';
 import { startCourse } from '../engine/world/courses.ts';
 import { requestExpansion, requestRenovation } from '../engine/world/supporters.ts';
 import { matchAtmosphere } from '../engine/world/arena.ts';
@@ -263,7 +264,7 @@ interface SheetOwner {
   tactics: TeamTactics;
 }
 
-export type MenuStage = 'main' | 'load' | 'createManager' | 'managerLook' | 'worldSetup';
+export type MenuStage = 'main' | 'load' | 'createManager' | 'managerBackground' | 'managerLook' | 'worldSetup';
 
 /** Something the game waits on — a save, a load, a career file in or out, a new world —
  *  shown in a window of its own while it runs. */
@@ -907,6 +908,8 @@ class Game {
   /** With a club and a country, which of the two the team screens are about. */
   teamView: TeamView = 'club';
   pendingManager: ManagerProfile | null = null;
+  /** A quick start: the manager taken from the saved profile as he is, the steps about him skipped. */
+  private quick = false;
   /** The manager profile kept in this browser, made from the main menu — see managerProfile.ts. */
   managerProfile: ManagerProfile | null = loadManagerProfile();
   currentScale: WorldScale | null = null;
@@ -1015,14 +1018,26 @@ class Game {
     this.careerMode = mode;
     const saved = this.managerProfile;
     this.pendingManager = saved !== null ? { ...saved } : null;
-    this.menuStage = saved !== null ? 'worldSetup' : 'createManager';
+    // A profile from before backgrounds: that step is asked, then straight on to the world.
+    this.quick = saved !== null;
+    this.menuStage = saved === null ? 'createManager' : saved.background !== undefined ? 'worldSetup' : 'managerBackground';
     this.emit();
   }
 
   setPendingManager(manager: ManagerProfile): void {
     // Whatever look was chosen already is kept, should the details be changed.
-    this.pendingManager = { ...manager, look: this.pendingManager?.look, portrait: this.pendingManager?.portrait };
-    this.menuStage = 'managerLook';
+    const p = this.pendingManager;
+    this.pendingManager = { ...manager, look: p?.look, portrait: p?.portrait, background: p?.background ?? this.managerProfile?.background };
+    this.quick = false;
+    this.menuStage = 'managerBackground';
+    this.emit();
+  }
+
+  /** The new manager's background: playing days, badges, attributes. Then the look, or the world on a quick start. */
+  setPendingBackground(background: CoachBackground): void {
+    if (this.pendingManager === null) return;
+    this.pendingManager = { ...this.pendingManager, background: spendTheRest(background) };
+    this.menuStage = this.quick ? 'worldSetup' : 'managerLook';
     this.emit();
   }
 

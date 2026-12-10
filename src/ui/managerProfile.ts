@@ -4,6 +4,7 @@
  * starts from it: filled in already, or, by a quick start, taken as it is.
  */
 
+import { cleanBackground } from '../engine/world/coachBackground.ts';
 import { NATIONS } from '../engine/world/nations.ts';
 import type { ManagerProfile } from '../engine/world/world.ts';
 import { cleanLook } from './coachLook.ts';
@@ -24,6 +25,7 @@ export function loadManagerProfile(): ManagerProfile | null {
       birthDay: Number.isInteger(v.birthDay) ? Math.max(0, Math.min(364, v.birthDay!)) : 0,
       gender: v.gender === 'female' ? 'female' : 'male',
       nation: Number.isInteger(v.nation) && v.nation! >= 0 && v.nation! < NATIONS.length ? v.nation! : 0,
+      background: cleanBackground(v.background) ?? undefined,
       look: cleanLook(v.look),
       portrait: typeof v.portrait === 'string' && v.portrait.startsWith('data:image/') ? v.portrait : undefined,
     };

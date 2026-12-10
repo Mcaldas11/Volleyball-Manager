@@ -4,6 +4,7 @@
  * challenge, or with a club of your own.
  */
 
+import { clubWouldHire } from '../../engine/world/coachBackground.ts';
 import { ageToday } from '../../engine/world/world.ts';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { CHALLENGES, challengeClubs, type ChallengeId } from '../../engine/world/challenges.ts';
@@ -460,7 +461,9 @@ function ChallengeDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const g = useGame();
   const world = g.world!;
   const [id, setId] = useState<ChallengeId>('survival');
-  const clubs = useMemo(() => challengeClubs(world, id).slice(0, 40), [world, id]);
+  // Only where his name would get him the job.
+  const open = (c: ChallengeId): number[] => challengeClubs(world, c).filter((cid) => clubWouldHire(world, world.clubs[cid]));
+  const clubs = useMemo(() => open(id).slice(0, 40), [world, id]);
   const [clubId, setClubId] = useState<number | null>(null);
   const picked = clubId !== null && clubs.includes(clubId) ? clubId : clubs[0];
   const club = picked !== undefined ? world.clubs[picked] : undefined;
@@ -473,12 +476,13 @@ function ChallengeDialog({ onClose }: { onClose: () => void }): JSX.Element {
         </header>
         <div className="chal-list">
           {CHALLENGES.map((c) => {
-            const possible = challengeClubs(world, c.id).length > 0;
+            const exists = challengeClubs(world, c.id).length > 0;
+            const possible = open(c.id).length > 0;
             return (
               <button key={c.id} className={`chal-item${id === c.id ? ' on' : ''}`} disabled={!possible} onClick={() => { setId(c.id); setClubId(null); }}>
                 <b>{c.name}</b>
                 <span>{c.goal}</span>
-                <small className="faint">{possible ? (c.seasons === 1 ? 'One season' : `${c.seasons} seasons`) : 'Not in this world, try a bigger one'}</small>
+                <small className="faint">{possible ? (c.seasons === 1 ? 'One season' : `${c.seasons} seasons`) : exists ? 'Your reputation is too low for this one' : 'Not in this world, try a bigger one'}</small>
               </button>
             );
           })}

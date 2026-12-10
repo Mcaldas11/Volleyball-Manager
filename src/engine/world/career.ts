@@ -20,7 +20,12 @@
  * the season's end, and the coach leaves with it.
  */
 
+import {
+  attributesOf, backgroundReputation, boardRespect, respectFor, spendTheRest,
+} from './coachBackground.ts';
+import type { Licence } from './licences.ts';
 import { calendarOf } from './calendar.ts';
+import { dropPlacesOf } from './under21Leagues.ts';
 import { fixtureRivalry } from './rivals.ts';
 import { newsCoachAppointed, newsCoachSacked, newsManagerAppointed } from './news.ts';
 import { departureReactions } from './playerVoices.ts';
@@ -153,7 +158,7 @@ export interface ManagerCareer {
   lastTier?: { clubId: number; tier: number };
   /** The course he is on, the licence he holds, the clinics he has taken — see courses.ts. */
   course?: { id: string; started: number; until: number };
-  licence?: 'L2' | 'L1' | 'Pro';
+  licence?: Licence;
   clinics?: Array<{ id: string; season: number }>;
 }
 
@@ -234,7 +239,13 @@ export function startOutOfWork(world: World): void {
   const modest = world.clubs
     .filter((c) => c.players.length > 0 && vacancyAt(world, c.id) === undefined)
     .sort((a, b) => a.reputation - b.reputation);
-  const pick = [...modest.slice(0, Math.max(6, Math.floor(modest.length * 0.35)))];
+  // With a name of his own, the clubs looking are the ones around his level.
+  const background = world.manager.background;
+  const name = background !== undefined ? backgroundReputation(background) : 0;
+  const near = modest.filter((c) => c.reputation >= name * 0.45 && c.reputation <= name * 1.25);
+  const pick = background !== undefined && near.length >= 7
+    ? near
+    : [...modest.slice(0, Math.max(6, Math.floor(modest.length * 0.35)))];
   const opened: Club[] = [];
   for (let k = 0; k < 7 && pick.length > 0; k++) {
     const club = pick.splice(world.rng.int(0, pick.length - 1), 1)[0];
@@ -243,6 +254,10 @@ export function startOutOfWork(world: World): void {
     opened.push(club);
   }
   // An unknown name — but one those modest clubs would consider.
+  if (background !== undefined) {
+    career.reputation = Math.max(career.reputation, name);
+    return;
+  }
   const typical = opened.reduce((sum, c) => sum + c.reputation, 0) / Math.max(1, opened.length);
   career.reputation = clampReputation(Math.max(600, typical * 0.9));
 }
@@ -508,6 +523,9 @@ function fillVacancy(world: World, v: Vacancy): void {
 export function ensureManagerAttributes(world: World): StaffAttributes {
   const career = world.career;
   if (career.attributes !== undefined) return career.attributes;
+  // Chosen as the career began — the points he left unspent spent for him.
+  const background = world.manager.background;
+  const chosen = background !== undefined ? attributesOf(spendTheRest(background)) : {};
   const level = 4 + (Math.max(600, career.reputation) / 10000) * 11;
   const a = (): number => Math.round(Math.min(20, Math.max(1, world.rng.gaussian(level, 2.4))));
   career.attributes = {
@@ -516,6 +534,7 @@ export function ensureManagerAttributes(world: World): StaffAttributes {
     judgingAbility: a(), potentialAssessment: a(), physiotherapy: a(), sportsScience: a(),
     manManagement: a(), discipline: a(), motivating: a(), workingWithYouth: a(),
     adaptability: a(), loyalty: a(), ambition: a(),
+    ...chosen,
   };
   return career.attributes;
 }
@@ -796,7 +815,9 @@ export function appointManager(world: World, clubId: number, contract?: ManagerC
   const career = world.career;
   if (world.userClubId >= 0 && world.userClubId !== clubId) leaveClub(world, 'moved');
   if (career.jobs.length === 0) {
-    career.reputation = startingReputation(club);
+    // His own name, if his background gave him one — or what a first job at this club makes it.
+    const background = world.manager.background;
+    career.reputation = background !== undefined ? Math.max(career.reputation, backgroundReputation(background)) : startingReputation(club);
     openingMarket(world, clubId);
   }
   ensureManagerAttributes(world);
@@ -819,9 +840,31 @@ export function appointManager(world: World, clubId: number, contract?: ManagerC
   career.contractAskedOn = -1;
 
   welcomeMessages(world);
+  receiveManager(world, club);
   newsManagerAppointed(world, club);
   // The cup draws only mean something before the season is under way.
   if (dayOfSeason(world) < seasonOpens(world)) entryNotices(world);
+}
+
+/**
+ * How a new coach's name goes down, for one whose background gave him it: a board more patient with
+ * a big one, a dressing room lifted by it — or left wondering who he is.
+ */
+function receiveManager(world: World, club: Club): void {
+  if (world.manager.background === undefined) return;
+  const respect = respectFor(world, club);
+  club.boardConfidence = clampConfidence(CONFIDENCE_START + boardRespect(respect));
+  const store = world.players;
+  for (const p of club.players) store.morale[p] = Math.max(20, Math.min(90, Math.round(store.morale[p] + respect * 6)));
+  if (Math.abs(respect) < 0.2) return;
+  postMessage(world, {
+    subject: respect > 0 ? 'The players are excited by your arrival' : 'The players want to see what you can do',
+    body: respect > 0
+      ? `Your name has gone down well at ${club.name}. The dressing room is looking forward to working with you, and the board will be patient while you settle in.`
+      : `Not everyone at ${club.name} knows your name yet. The dressing room will judge you on what it sees, and the board will want early results.`,
+    clubId: club.id,
+    category: 'board',
+  });
 }
 
 /**
@@ -1131,7 +1174,7 @@ function approaches(world: World): void {
   // A national coach who has never had a club hears from one now and then,
   // the way a coach in work does — he is not out of work.
   const nationalOnly = own === undefined && career.jobs.length === 0 && career.nationalTeam !== undefined;
-  if (career.jobs.length === 0 && !nationalOnly && (career.nationalJobs?.length ?? 0) === 0) return;
+  if (career.jobs.length === 0 && !nationalOnly && (career.nationalJobs?.length ?? 0) === 0 && career.startedOutOfWork !== true) return;
   if (own !== undefined && currentJob(world) === undefined) return;
   const employed = own !== undefined || nationalOnly;
   if (career.offers.length >= (employed ? 1 : 3)) return;
@@ -1473,8 +1516,9 @@ export function setBoardExpectations(world: World): void {
   for (const comp of world.competitions) {
     if (comp.kind !== 'league' || comp.participants.length === 0) continue;
     const n = comp.participants.length;
-    const survival = hasBelow.has(`${comp.nation}:${comp.tier}`) && comp.relegationSlots > 0
-      ? n - comp.relegationSlots
+    const drop = dropPlacesOf(world, comp);
+    const survival = hasBelow.has(`${comp.nation}:${comp.tier}`) && drop > 0
+      ? n - drop
       : n;
     [...comp.participants]
       .sort((a, b) => world.clubs[b].reputation - world.clubs[a].reputation)

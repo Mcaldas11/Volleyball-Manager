@@ -13,7 +13,7 @@
  * still makes sense forty seasons later after all of it has drifted.
  */
 
-import { UNDER21_DIV2_TIER, UNDER21_TIER } from './under21Leagues.ts';
+import { setUnder21Playoffs, UNDER21_DIV2_TIER, UNDER21_TIER } from './under21Leagues.ts';
 import { addUniquePlayers } from './uniquePlayers.ts';
 import { seedChemistry } from './chemistry.ts';
 import { planInternationals } from './internationals.ts';
@@ -179,6 +179,7 @@ export function generateWorld(opts: WorldGenOptions): World {
     }
     // The under-21 divisions, once every club of the nation exists.
     if (real !== null) createUnder21Divisions(world, rng, n, usedNames, real, realTop);
+    setUnder21Playoffs(world);
   }
 
   // As many places down from each division as there are up from the one below.
@@ -344,7 +345,6 @@ function createUnder21League(
   comp.reputation = Math.round(top.reputation * 0.3);
   comp.promotionSlots = 0;
   comp.relegationSlots = 0;
-  comp.hasPlayoffs = false;
   comp.prizePool = Math.round(top.prizePool * 0.05);
   for (const senior of seniors) {
     const club = createClub(world, rng, nation, tier, usedNames);

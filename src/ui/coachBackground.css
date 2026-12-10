@@ -1,0 +1,139 @@
+/* ---- The manager's background: what he played, what he holds, and what the two make of him. ---- */
+.bg-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.75fr); grid-template-rows: minmax(0, 1fr); gap: 14px; min-height: 0; }
+.wizard .bg-editor { height: min(620px, calc(var(--app-h, 100vh) - 324px)); min-height: 340px; }
+.short-window .wizard .bg-editor { height: calc(var(--app-h, 100vh) - 244px); }
+.mm-profile .bg-editor { height: min(580px, calc(var(--app-h, 100vh) - 200px)); }
+.short-window .mm-profile .bg-editor { height: calc(var(--app-h, 100vh) - 190px); }
+.bg-panel {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: hidden; padding: 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-1, rgba(255, 255, 255, 0.02));
+}
+.bg-title { margin: 0; font: 800 13px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.bg-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); }
+
+.bg-ladder { display: flex; flex-direction: column; gap: 5px; flex: 1; min-height: 0; overflow-y: auto; }
+.bg-rung {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; flex: 1 1 0; min-width: 0; min-height: 30px; max-height: 62px;
+  padding: 4px 11px; text-align: left; white-space: normal; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2);
+}
+.bg-rung:hover { border-color: rgba(255, 255, 255, 0.25); }
+.bg-rung.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: rgba(245, 197, 66, 0.08); }
+.bg-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28); }
+.bg-rung.on .bg-dot { border-color: var(--gold); background: radial-gradient(circle, var(--gold) 0 3px, transparent 4px); }
+.bg-rung-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.bg-rung-text b { font-size: 13.5px; line-height: 1.2; color: var(--text); }
+.bg-rung.on .bg-rung-text b { color: var(--gold-bright); }
+.bg-rung-text small { overflow: hidden; font-size: 11.5px; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; color: var(--text-faint); }
+.bg-position { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.bg-position-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.bg-position-pick button { min-width: 0; min-height: 32px; padding: 4px 2px; font-size: 12px; font-weight: 800; }
+.bg-position-pick button.on { color: #1a1306; background: var(--gold); border-color: var(--gold); }
+
+.bg-rep { position: relative; display: flex; align-items: center; gap: 22px; flex: none; padding-bottom: 14px; }
+.bg-rep-name { display: flex; flex-direction: column; gap: 4px; flex: none; width: 150px; }
+.bg-rep-name > b { font: 800 24px/1 var(--font-display); color: #fff; }
+.bg-rep-means { display: grid; gap: 4px; flex: 1; min-width: 0; margin: 0; font-size: 12.5px; }
+.bg-rep-means > div { display: flex; gap: 10px; min-width: 0; }
+.bg-rep-means dt { flex: none; width: 62px; color: var(--text-faint); }
+.bg-rep-means dd { overflow: hidden; margin: 0; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
+.bg-rep-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); }
+.bg-rep-bar::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: var(--fill); border-radius: 3px;
+  background: linear-gradient(90deg, #8a6a24, var(--gold-bright)); transition: width 0.25s ease;
+}
+.bg-attrs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; flex: 1; min-height: 0; overflow-y: auto; }
+.bg-attr-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bg-attr {
+  display: grid; grid-template-columns: minmax(0, 1fr) 24px 26px 24px; align-items: center; gap: 4px; flex: 1 1 0;
+  min-height: 24px; max-height: 42px; font-size: 13px; border-bottom: 1px solid var(--line-soft, rgba(255, 255, 255, 0.05));
+}
+.bg-attr > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-dim); }
+.bg-attr > b { width: auto; text-align: center; font-variant-numeric: tabular-nums; }
+.bg-attr > button { display: grid; place-items: center; width: 24px; min-height: 0; height: 21px; padding: 0; font-size: 15px; line-height: 1; border-radius: 5px; }
+.bg-foot { display: flex; align-items: center; gap: 8px; flex: none; }
+.bg-left { margin-right: auto; font-size: 12.5px; color: var(--text-dim); }
+.bg-left b { font: 800 19px/1 var(--font-display); color: var(--text-faint); }
+.bg-left.some b { color: var(--gold-bright); }
+
+/* The club and nation pickers: the ones his name is not big enough for yet. */
+.club-tile { position: relative; }
+.club-tile.locked { opacity: 0.45; }
+.club-tile.locked.active { opacity: 0.8; }
+.club-tile .club-lock { position: absolute; top: 7px; right: 7px; color: var(--text-dim); }
+.nation-table tr.locked td { opacity: 0.45; }
+.club-locked-note {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px;
+  font-size: 12.5px; line-height: 1.35; color: var(--warn); background: rgba(240, 160, 60, 0.1);
+}
+.club-locked-note svg { flex: none; margin-top: 1px; }
+
+.club-open-only.on { color: #1a1306; background: var(--gold); border-color: var(--gold); }
+/* The whole step in the window: the wall of crests, the nations and the card beside them scroll inside themselves. */
+.wizard-page:has(.club-select) { height: var(--app-h, 100vh); min-height: 0; padding-block: 26px; overflow: hidden; }
+.wizard:has(.club-select) { display: flex; flex-direction: column; height: 100%; }
+.wizard:has(.club-select) > * { flex: none; }
+.wizard:has(.club-select) > .wizard-top { margin-bottom: 20px; }
+.wizard:has(.club-select) > .club-select { flex: 1 1 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; min-height: 0; }
+.wizard .club-browser { display: flex; flex-direction: column; min-height: 0; }
+.wizard .club-browser > * { flex: none; }
+.wizard .club-browser > :is(.club-tiles, .nation-table) { flex: 1 1 0; min-height: 0; max-height: none; }
+.wizard .club-preview { position: static; min-height: 0; overflow-y: auto; }
+/* Beside the browser, not under it: the gap a short window puts between stacked cards is not wanted. */
+.wizard .club-select > .card + .card { margin-top: 0 !important; }
+.wizard:has(.bg-editor) .wizard-sub { max-width: none; }
+.short-window .wizard-page:has(.scale-options) { padding-block: 10px; }
+/* With a flag and a division under it, the name still needs its room. */
+.club-tile:has(.club-tile-meta) { gap: 5px; height: 130px; }
+.club-tile:has(.club-tile-meta) .club-tile-name { flex: none; }
+.short-window .wizard-page:has(.club-select) { padding-block: 14px; }
+.short-window .wizard:has(.club-select) > .wizard-top { margin-bottom: 10px; }
+.short-window .wizard:has(.club-select) > .wizard-sub { margin-bottom: 12px; }
+
+.short-window .bg-panel { gap: 7px; padding: 10px 12px; }
+.short-window .bg-rep { padding-bottom: 11px; }
+
+/* A phone held sideways. */
+html.phone .wizard-wide:has(.bg-editor) .wizard-top { margin-bottom: 6px; }
+html.phone .wizard-wide:has(.bg-editor) .wizard-title { font-size: 22px; }
+html.phone .wizard-wide:has(.bg-editor) .wizard-sub { display: none; }
+html.phone .wizard-wide:has(.bg-editor) .wizard-actions { margin-top: 8px; }
+html.phone .wizard-page:has(.bg-editor) { padding: 12px 16px; }
+html.phone .wizard-page .wizard .bg-editor { height: calc(var(--app-h, 100vh) - 162px); min-height: 0; gap: 10px; }
+html.phone .mm-profile.look-dialog .bg-editor { height: calc(var(--app-h, 100vh) - 190px); gap: 10px; }
+html.phone .bg-panel { gap: 6px; padding: 8px 10px; }
+html.phone .bg-rung { padding: 2px 9px; min-height: 28px; }
+html.phone .bg-rung-text small { display: none; }
+html.phone .bg-position { gap: 4px; }
+html.phone .bg-rep { padding-bottom: 9px; }
+html.phone .bg-rep-name { gap: 2px; }
+html.phone .bg-rep-name > b { font-size: 20px; }
+html.phone .bg-rep-means { gap: 1px; }
+html.phone .bg-attr { grid-template-columns: minmax(0, 1fr) 30px 24px 30px; min-height: 20px; }
+html.phone .bg-attr > button { width: 30px; height: 19px; }
+/* The club, the nation and the world steps on a phone: nothing but the choosing. */
+html.phone .wizard-page:has(.club-select, .scale-options) { padding: 10px 16px; }
+html.phone .wizard:has(.club-select, .scale-options) > .wizard-top { margin-bottom: 4px; }
+html.phone .wizard:has(.club-select, .scale-options) > .wizard-title { font-size: 22px; }
+html.phone .wizard:has(.club-select, .scale-options) > .wizard-sub { display: none; }
+html.phone .wizard .club-select { grid-template-columns: minmax(0, 1fr) 290px; gap: 10px; }
+html.phone .wizard .club-filters { flex-wrap: nowrap; gap: 8px; padding: 7px 10px; }
+html.phone .wizard .club-filters .pick-field { min-width: 0; flex: 1 1 0; }
+html.phone .wizard .club-filters .flex-spacer { display: none; }
+html.phone .wizard .club-filters .search-mini input { width: 100%; min-width: 0; }
+html.phone .wizard .club-browser-head { flex-wrap: nowrap; padding: 5px 10px; }
+html.phone .wizard .club-tiles { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); padding: 8px 10px; }
+html.phone .wizard .club-browser-foot { gap: 8px; padding: 6px 10px; }
+html.phone .wizard .club-browser-foot button { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
+html.phone .wizard .club-browser-foot .club-browser-picked { flex: 1 1 0; overflow: hidden; font-size: 12px; }
+html.phone .wizard:has(.scale-options) { max-width: 1060px; }
+html.phone .wizard .scale-option { padding: 7px 10px; }
+html.phone .wizard .scale-option-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 11.5px; }
+html.phone .wizard:has(.scale-options) .footnote { display: none; }
+html.phone .wizard:has(.scale-options) .card-head { padding-block: 6px; }
+html.phone .wizard:has(.scale-options) .card-body { padding-block: 8px; }
+html.phone .wizard:has(.scale-options) .form-field { flex-direction: row; align-items: center; margin-top: 8px !important; }
+html.phone .wizard:has(.scale-options) .wizard-actions { margin-top: 8px; }
+html.phone .wizard .nation-table { padding: 2px 6px 6px; overflow-x: hidden; }
+html.phone .wizard .nation-table :is(th, td) { padding-inline: 5px; }
+html.phone .wizard .nation-table :is(th, td):last-child { display: none; }
+html.phone .wizard .nation-table .nation-host { display: none; }

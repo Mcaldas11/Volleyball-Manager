@@ -11,6 +11,7 @@ import type { DeadlinePlan } from './deadline.ts';
 import type { MoveGrievance, MovePromise } from './blockedMoves.ts';
 import type { MindGame } from './mindGames.ts';
 import type { ClubEventsState } from './clubEvents.ts';
+import { backgroundReputation, licenceFrom, type CoachBackground } from './coachBackground.ts';
 import type { RelationsState } from './relationships.ts';
 import type { Challenge } from './challenges.ts';
 import type { Draft } from './createClub.ts';
@@ -144,7 +145,7 @@ export interface Competition {
   promotionSlots: number;
   relegationSlots: number;
   hasPlayoffs: boolean;
-  /** An under-21 league: outside the pyramid, no one up or down, no cups from it. */
+  /** An under-21 league: outside the pyramid, no cups from it; its own ups and downs in under21Leagues.ts. */
   under21?: boolean;
   playoffTeams: number;
   /** Winner of the most recent edition; -1 if never contested. */
@@ -174,7 +175,7 @@ export interface PlayoffTie {
   games?: number[];
 }
 
-/** 'promotion': the under-21 divisions' playoff, a first-division side against a second's (see under21Leagues.ts). */
+/** 'promotion': only in older saves — the under-21 divisions' playoff, a first-division side against a second's (see under21Leagues.ts). */
 export type PlayoffGroupId = 'championship' | 'placement' | 'relegation' | 'promotion';
 
 /**
@@ -534,6 +535,8 @@ export interface ManagerProfile {
   gender: 'male' | 'female';
   /** Index into NATIONS, same convention as Club.nation / player nation fields. */
   nation: number;
+  /** Who he was before the career: playing days, badges, the attributes he chose — see coachBackground.ts. Absent in saves from before it, and for a manager without one. */
+  background?: CoachBackground;
   /** How the manager looks on the touchline, as chosen — absent: a polo in the club's colours. */
   look?: ManagerLook;
   /** A portrait made from that look, as an image's data URL — absent: a photo picked for the name. */
@@ -1083,7 +1086,7 @@ export function newWorld(seed: number, startYear: number, manager: ManagerProfil
     nextTalksId: 0,
     loans: [],
     pendingMoves: [],
-    career: newCareer(),
+    career: newCareer(manager.background),
     vacancies: [],
     news: [],
     nextNewsId: 0,
@@ -1091,10 +1094,12 @@ export function newWorld(seed: number, startYear: number, manager: ManagerProfil
   };
 }
 
-/** A career not yet begun: no job, no name in the game. */
-export function newCareer(): ManagerCareer {
+/** A career not yet begun: no job, and no name in the game but what his background gives him. */
+export function newCareer(background?: CoachBackground): ManagerCareer {
+  const licence = licenceFrom(background);
   return {
-    reputation: 0,
+    reputation: background !== undefined ? backgroundReputation(background) : 0,
+    ...(licence !== undefined ? { licence } : {}),
     jobs: [],
     offers: [],
     applications: [],

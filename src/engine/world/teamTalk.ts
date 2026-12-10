@@ -16,6 +16,7 @@
 
 import { Rng } from '../core/rng.ts';
 import type { Club } from '../model/club.ts';
+import { respectFor } from './coachBackground.ts';
 import { dressingRoom } from './dressingRoom.ts';
 import type { World } from './world.ts';
 
@@ -128,7 +129,9 @@ export function giveTalk(
   const weight = club !== null
     ? new Map(dressingRoom(world, club).members.map((m) => [m.p, m.tier === 'leader' ? 3 : m.tier === 'influential' ? 2 : 1]))
     : new Map([...players].sort((a, b) => world.players.nationalCaps[b] - world.players.nationalCaps[a]).map((p, i) => [p, i < 3 ? 3 : i < 6 ? 2 : 1]));
-  const base = fit(tone, c) * (repeat ? STALE : 1);
+  // A name the room looks up to carries further; one it doesn't know, less far.
+  const respect = club !== null && club.id === world.userClubId ? respectFor(world, club) * 0.08 : 0;
+  const base = fit(tone, c) * (repeat ? STALE : 1) + respect;
   const reactions = players.map((p) => {
     const score = Math.max(-1, Math.min(1, base + personal(world, p, tone) + rng.gaussian(0, 0.12)));
     return { p, score, label: labelOf(score, tone) };

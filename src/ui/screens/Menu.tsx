@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { DEFAULT_LOOK, figureLook } from '../coachLook.ts';
+import { BackgroundEditor } from '../backgroundEditor.tsx';
 import { CoachPreview, type CoachPreviewHandle } from '../coachPreview.tsx';
 import { ConfirmDialog } from '../confirmDialog.tsx';
 import type { Kit } from '../figure3d.ts';
@@ -12,10 +13,13 @@ import { CareerStartOptions } from './Insights.tsx';
 import logo from '../logo.png';
 import { PlayerFlag } from '../../engine/model/players.ts';
 import {
-  pickSquad, secondNation, SQUAD_SIZE, worldRanking, type Tournament,
+  nationStanding, pickSquad, secondNation, SQUAD_SIZE, worldRanking, type Tournament,
 } from '../../engine/world/internationals.ts';
 import type { Position } from '../../engine/model/positions.ts';
 import type { Competition, ManagerLook, ManagerProfile } from '../../engine/world/world.ts';
+import {
+  clubWouldHire, DEFAULT_BACKGROUND, reachOf, spendTheRest, type CoachBackground,
+} from '../../engine/world/coachBackground.ts';
 import { NATIONS, nationsIn, type Confederation } from '../../engine/world/nations.ts';
 import { REAL_DB_URL, REAL_DB_WOMEN_URL, type RealDb } from '../../data/real/realDb.ts';
 import {
@@ -187,12 +191,14 @@ export function MainMenu(): JSX.Element {
 function ManagerProfileDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const g = useGame();
   const saved = g.managerProfile;
-  const [tab, setTab] = useState<'details' | 'look'>(saved === null ? 'details' : 'look');
+  const [tab, setTab] = useState<'details' | 'background' | 'look'>(saved === null ? 'details' : 'look');
   const [firstName, setFirstName] = useState(saved?.firstName ?? '');
   const [lastName, setLastName] = useState(saved?.lastName ?? '');
   const [birthDate, setBirthDate] = useState(() => birthDateOf(saved));
   const [gender, setGender] = useState<'male' | 'female'>(saved?.gender ?? 'male');
   const [nation, setNation] = useState(saved?.nation ?? 0);
+  // Undefined until it is told: a profile without one is asked for it as a career begins.
+  const [background, setBackground] = useState<CoachBackground | undefined>(saved?.background);
   const [look, setLook] = useState<ManagerLook>(saved?.look ?? DEFAULT_LOOK);
   const preview = useRef<CoachPreviewHandle>(null);
   useEffect(() => {
@@ -200,6 +206,10 @@ function ManagerProfileDialog({ onClose }: { onClose: () => void }): JSX.Element
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, []);
+  const openTab = (t: typeof tab): void => {
+    if (t === 'background') setBackground((b) => b ?? DEFAULT_BACKGROUND);
+    setTab(t);
+  };
   const birth = parseBirthDate(birthDate);
   const valid = firstName.trim() !== '' && lastName.trim() !== '' && birth !== null;
   const save = (): void => {
@@ -209,6 +219,7 @@ function ManagerProfileDialog({ onClose }: { onClose: () => void }): JSX.Element
     }
     g.setManagerProfile({
       firstName: firstName.trim(), lastName: lastName.trim(), ...birth, gender, nation, look,
+      background: background !== undefined ? spendTheRest(background) : undefined,
       portrait: preview.current?.portrait() ?? saved?.portrait,
     });
     onClose();
@@ -221,7 +232,7 @@ function ManagerProfileDialog({ onClose }: { onClose: () => void }): JSX.Element
           <button className="icon-btn" onClick={onClose} title="Close"><Icon name="close" size={16} /></button>
         </header>
         <div className="mm-profile-tabs">
-          <Segmented size="sm" value={tab} onChange={setTab} options={[['details', 'Details'], ['look', 'Look']]} />
+          <Segmented size="sm" value={tab} onChange={openTab} options={[['details', 'Details'], ['background', 'Background'], ['look', 'Look']]} />
           <span className="faint">Every new career starts from your profile, a Quick Start takes it as it is.</span>
         </div>
         <div className="mm-profile-details" hidden={tab !== 'details'}>
@@ -250,6 +261,9 @@ function ManagerProfileDialog({ onClose }: { onClose: () => void }): JSX.Element
             </div>
           </Card>
         </div>
+        {tab === 'background' && background !== undefined && (
+          <div className="mm-profile-look"><BackgroundEditor value={background} onChange={setBackground} /></div>
+        )}
         <div className="mm-profile-look" hidden={tab !== 'look'}>
           <LookEditor look={look} onChange={setLook} women={gender === 'female'} kit={MENU_KIT} previewRef={preview} />
         </div>
@@ -265,9 +279,9 @@ function ManagerProfileDialog({ onClose }: { onClose: () => void }): JSX.Element
 
 /** The new-career steps for each kind of career. */
 const STEPS: Readonly<Record<CareerMode, readonly string[]>> = {
-  club: ['Manager', 'Look', 'World', 'Club'],
-  national: ['Manager', 'Look', 'World', 'National team'],
-  both: ['Manager', 'Look', 'World', 'Club', 'National team'],
+  club: ['Manager', 'Background', 'Look', 'World', 'Club'],
+  national: ['Manager', 'Background', 'Look', 'World', 'National team'],
+  both: ['Manager', 'Background', 'Look', 'World', 'Club', 'National team'],
 };
 
 /** The new-career flow's frame: the step you're on, then that step's content. */
@@ -471,6 +485,28 @@ export function CreateManager(): JSX.Element {
   );
 }
 
+/** Who the manager was before the career: playing days and badges, and the name and the coach they make. */
+export function CreateBackground(): JSX.Element {
+  const g = useGame();
+  const [background, setBackground] = useState<CoachBackground>(g.pendingManager?.background ?? DEFAULT_BACKGROUND);
+  return (
+    <Wizard
+      step={1}
+      wide
+      title="Your background"
+      subtitle="What you played and the badges you hold set your reputation: who would hire you, how you are received, and the coach you are on day one."
+    >
+      <BackgroundEditor value={background} onChange={setBackground} />
+      <div className="wizard-actions">
+        <button onClick={() => g.goToMenu('createManager')}><Icon name="back" size={14} /> Back</button>
+        <button className="primary" onClick={() => g.setPendingBackground(background)}>
+          Continue <Icon name="forward" size={14} />
+        </button>
+      </div>
+    </Wizard>
+  );
+}
+
 /** How the manager looks on the touchline: the outfit, its colours, his face — and a portrait made from it. */
 export function CreateLook(): JSX.Element {
   const g = useGame();
@@ -480,14 +516,14 @@ export function CreateLook(): JSX.Element {
   const women = manager?.gender === 'female';
   return (
     <Wizard
-      step={1}
+      step={2}
       wide
       title="Your look"
       subtitle={`How ${manager?.firstName ?? 'you'} will look on the touchline, at the bench in every match, and in ${women ? 'her' : 'his'} portrait. It can be changed later from the profile.`}
     >
       <LookEditor look={look} onChange={setLook} women={women} previewRef={preview} />
       <div className="wizard-actions">
-        <button onClick={() => g.goToMenu('createManager')}><Icon name="back" size={14} /> Back</button>
+        <button onClick={() => g.goToMenu('managerBackground')}><Icon name="back" size={14} /> Back</button>
         <button className="primary" onClick={() => g.setPendingLook(look, preview.current?.portrait() ?? null)}>
           Continue <Icon name="forward" size={14} />
         </button>
@@ -556,7 +592,7 @@ export function WorldSetup(): JSX.Element {
   };
 
   return (
-    <Wizard step={2} title="Set up the world" subtitle="Choose what you will manage and how large a world to generate.">
+    <Wizard step={3} title="Set up the world" subtitle="Choose what you will manage and how large a world to generate.">
       <Card title="Your Career" icon="career"
         actions={(
           <span className="game-pick" title={GAMES.find((m) => m.id === gender)?.text}>
@@ -682,15 +718,28 @@ export function ClubSelect(): JSX.Element {
   const homeNation = leaguesByNation.has(world.manager.nation)
     ? world.manager.nation
     : nationsOf('CEV')[0] ?? 0;
+  // A name too small for some of them: how many clubs in each league would have him.
+  const limited = reachOf(world.manager.background) !== Infinity;
+  const openIn = (comp: Competition): number => comp.participants.filter((id) => clubWouldHire(world, world.clubs[id])).length;
+  const openHint = (n: number): string | undefined => (limited ? `${n} open to you` : undefined);
+  /** The highest division with a club that would have him, or the top one. */
+  const startLeagueOf = (n: number): number => (leaguesByNation.get(n) ?? []).find((c) => openIn(c) > 0)?.id ?? topLeagueOf(n);
   const [conf, setConf] = useState<Confederation>(NATIONS[homeNation].confederation);
   const [nation, setNation] = useState(homeNation);
-  const [leagueId, setLeagueId] = useState(() => topLeagueOf(homeNation));
+  const [leagueId, setLeagueId] = useState(() => startLeagueOf(homeNation));
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<number | null>(null);
 
+  // A name nobody at home would hire: the wall opens on the clubs, anywhere, that would.
+  const [openOnly, setOpenOnly] = useState(() => limited && (leaguesByNation.get(homeNation) ?? []).every((c) => openIn(c) === 0));
+  const chooseLeague = (id: number): void => {
+    setOpenOnly(false);
+    setLeagueId(id);
+  };
   const chooseNation = (n: number): void => {
+    setOpenOnly(false);
     setNation(n);
-    setLeagueId(topLeagueOf(n));
+    setLeagueId(startLeagueOf(n));
   };
   const chooseConf = (c: Confederation): void => {
     setConf(c);
@@ -701,7 +750,13 @@ export function ClubSelect(): JSX.Element {
   const q = query.trim().toLowerCase();
   const searching = q.length >= 2;
   const league = world.competitions[leagueId];
-  const shown = searching
+  // The clubs in reach: the biggest first, those of his own country and continent ahead of the rest.
+  const nearness = (n: number): number => (n === world.manager.nation ? 2 : NATIONS[n].confederation === NATIONS[homeNation].confederation ? 1 : 0);
+  const inReach = openOnly && !searching
+    ? [...leaguesByNation.values()].flat().flatMap((l) => l.participants).map((id) => world.clubs[id]).filter((c) => clubWouldHire(world, c))
+      .sort((a, b) => nearness(b.nation) - nearness(a.nation) || b.reputation - a.reputation)
+    : [];
+  const shown = openOnly && !searching ? inReach.slice(0, 60) : searching
     ? world.clubs
       .filter((c) => c.name.toLowerCase().includes(q))
       .sort((a, b) => b.reputation - a.reputation)
@@ -715,6 +770,7 @@ export function ClubSelect(): JSX.Element {
     ? players.reduce((s, p) => s + store.currentAbility[p], 0) / players.length
     : 0);
   const club = picked !== null ? world.clubs[picked] : undefined;
+  const hires = club !== undefined && clubWouldHire(world, club);
   const clubLeague = club !== undefined ? world.competitions[club.leagueId] : undefined;
   const bestPlayers = club !== undefined
     ? [...club.players].sort((a, b) => store.currentAbility[b] - store.currentAbility[a]).slice(0, 5)
@@ -722,7 +778,7 @@ export function ClubSelect(): JSX.Element {
 
   return (
     <Wizard
-      step={3}
+      step={4}
       wide
       title="Choose a club"
       subtitle={g.careerMode === 'both'
@@ -750,7 +806,10 @@ export function ClubSelect(): JSX.Element {
                 <Dropdown
                   value={nation}
                   onChange={chooseNation}
-                  options={nationsOf(conf).map((n) => ({ value: n, label: NATIONS[n].name, icon: <Flag nation={n} /> }))}
+                  options={nationsOf(conf).map((n) => ({
+                    value: n, label: NATIONS[n].name, icon: <Flag nation={n} />,
+                    hint: openHint((leaguesByNation.get(n) ?? []).reduce((t, c) => t + openIn(c), 0)),
+                  }))}
                 />
               </span>
             </label>
@@ -759,9 +818,9 @@ export function ClubSelect(): JSX.Element {
               <span className="pick-control">
                 <Dropdown
                   value={leagueId}
-                  onChange={setLeagueId}
+                  onChange={chooseLeague}
                   options={(leaguesByNation.get(nation) ?? []).map((c) => ({
-                    value: c.id, label: divisionName(c), hint: tierName(c.tier), icon: <Icon name="trophy" size={15} />,
+                    value: c.id, label: divisionName(c), hint: openHint(openIn(c)) ?? tierName(c.tier), icon: <Icon name="trophy" size={15} />,
                   }))}
                 />
               </span>
@@ -779,27 +838,32 @@ export function ClubSelect(): JSX.Element {
           <div className="club-browser-head">
             {searching ? (
               <span><strong>{shown.length}</strong> <span className="dim">clubs match “{query.trim()}”</span></span>
+            ) : openOnly ? (
+              <span><strong>{inReach.length}</strong> <span className="dim">clubs would hire you, the biggest nearest home first</span></span>
             ) : (
               <span className="club-browser-title">
                 <Flag nation={nation} /> <strong>{league?.name ?? '—'}</strong>
                 <span className="dim"> · {shown.length} clubs</span>
               </span>
             )}
-            <span className="faint">Click to preview · double-click to take charge</span>
+            {limited
+              ? <button className={`sm club-open-only${openOnly ? ' on' : ''}`} aria-pressed={openOnly} onClick={() => { setQuery(''); setOpenOnly(!openOnly); }}><Icon name="check" size={13} /> Clubs that would hire you</button>
+              : <span className="faint">Click to preview · double-click to take charge</span>}
           </div>
 
           <div className="club-tiles">
             {shown.map((c) => (
               <button
                 key={c.id}
-                className={`club-tile${picked === c.id ? ' active' : ''}`}
-                title={c.name}
+                className={`club-tile${picked === c.id ? ' active' : ''}${clubWouldHire(world, c) ? '' : ' locked'}`}
+                title={clubWouldHire(world, c) ? c.name : 'Your reputation is too low for this club'}
                 onClick={() => setPicked(c.id)}
-                onDoubleClick={() => g.takeCharge(c.id)}
+                onDoubleClick={() => { if (clubWouldHire(world, c)) g.takeCharge(c.id); }}
               >
+                {!clubWouldHire(world, c) && <Icon name="lock" size={13} className="club-lock" />}
                 <ClubCrest club={c} size={54} />
                 <span className="club-tile-name">{c.name}</span>
-                {searching && (
+                {(searching || openOnly) && (
                   <span className="club-tile-meta"><Flag nation={c.nation} /> {tierName(c.tier)}</span>
                 )}
               </button>
@@ -822,8 +886,9 @@ export function ClubSelect(): JSX.Element {
             <CareerStartOptions />
             <button
               className="primary lg"
-              disabled={club === undefined}
-              onClick={() => { if (club !== undefined) g.takeCharge(club.id); }}
+              disabled={!hires}
+              title={club !== undefined && !hires ? 'Your reputation is too low for this club' : undefined}
+              onClick={() => { if (club !== undefined && hires) g.takeCharge(club.id); }}
             >
               Take charge <Icon name="forward" size={16} />
             </button>
@@ -840,6 +905,9 @@ export function ClubSelect(): JSX.Element {
                   <span className="faint"><Flag nation={club.nation} /> {NATIONS[club.nation].name} · {tierName(club.tier)}</span>
                 </div>
               </div>
+              {!hires && (
+                <p className="club-locked-note"><Icon name="lock" size={14} /> <span>Your reputation is too low for this club. Start smaller or unemployed, and earn it.</span></p>
+              )}
               <KV k="League">{clubLeague !== undefined ? divisionName(clubLeague) : '—'}</KV>
               <KV k="Reputation"><StarMeter value={club.reputation} max={10000} size={13} /></KV>
               <KV k="Arena">{club.arenaName} ({club.arenaCapacity.toLocaleString()})</KV>
@@ -926,7 +994,15 @@ export function NationSelect(): JSX.Element {
   const home = world.manager.nation;
   const [conf, setConf] = useState<Confederation | 'all'>('all');
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<number | null>(() => rows.find((r) => r.nation === home)?.nation ?? rows[0]?.nation ?? null);
+  // Federations judge a name as clubs do, though the smallest always need somebody.
+  const open = useMemo(() => {
+    const standing = new Map(rows.map((r) => [r.nation, nationStanding(world, r.nation)]));
+    const reach = Math.max(reachOf(world.manager.background), Math.min(...standing.values()));
+    return new Set(rows.filter((r) => standing.get(r.nation)! <= reach).map((r) => r.nation));
+  }, [world, rows]);
+  const take = (n: number): void => { if (open.has(n)) g.takeChargeOfNation(n); };
+  const [picked, setPicked] = useState<number | null>(() =>
+    rows.find((r) => r.nation === home && open.has(home))?.nation ?? rows.find((r) => open.has(r.nation))?.nation ?? null);
   const q = query.trim().toLowerCase();
   const shown = rows.filter((r) => (conf === 'all' || NATIONS[r.nation].confederation === conf)
     && (q.length < 2 || NATIONS[r.nation].name.toLowerCase().includes(q)));
@@ -934,7 +1010,7 @@ export function NationSelect(): JSX.Element {
   const tournaments = (world.internationals?.tournaments ?? []).filter((t) => t.status !== 'done');
   const playsIn = (n: number): Tournament[] => tournaments.filter((t) => t.teams.includes(n)).sort((a, b) => a.startDay - b.startDay);
   const team = row !== undefined ? world.nationalTeams.find((t) => t.nation === row.nation) : undefined;
-  const steps = both ? 4 : 3;
+  const steps = both ? 5 : 4;
 
   return (
     <Wizard
@@ -993,9 +1069,10 @@ export function NationSelect(): JSX.Element {
                   return (
                     <tr
                       key={r.nation}
-                      className={`clickable${picked === r.nation ? ' nation-on' : ''}${r.nation === home ? ' me' : ''}`}
+                      className={`clickable${picked === r.nation ? ' nation-on' : ''}${r.nation === home ? ' me' : ''}${open.has(r.nation) ? '' : ' locked'}`}
+                      title={open.has(r.nation) ? undefined : 'Your reputation is too low for this national team'}
                       onClick={() => setPicked(r.nation)}
-                      onDoubleClick={() => g.takeChargeOfNation(r.nation)}
+                      onDoubleClick={() => take(r.nation)}
                     >
                       <td className="num faint">{r.rank}</td>
                       <td><span className="intl-nation"><Flag nation={r.nation} /> <b>{NATIONS[r.nation].name}</b></span></td>
@@ -1034,7 +1111,7 @@ export function NationSelect(): JSX.Element {
                   Club only
                 </button>
               )}
-              <button className="primary lg" disabled={row === undefined} onClick={() => { if (row !== undefined) g.takeChargeOfNation(row.nation); }}>
+              <button className="primary lg" disabled={row === undefined || !open.has(row.nation)} onClick={() => { if (row !== undefined) take(row.nation); }}>
                 Take charge <Icon name="forward" size={16} />
               </button>
             </span>
@@ -1051,6 +1128,9 @@ export function NationSelect(): JSX.Element {
                   <span className="faint">{CONTINENTS.find(([c]) => c === NATIONS[row.nation].confederation)?.[1]} · #{row.rank} in the world</span>
                 </div>
               </div>
+              {!open.has(row.nation) && (
+                <p className="club-locked-note"><Icon name="lock" size={14} /> <span>Your reputation is too low for this national team</span></p>
+              )}
               <KV k="Expectation"><span className="gold">{expectationOf(row.rank).label}</span></KV>
               <p className="nation-expect faint">{expectationOf(row.rank).text}</p>
               <KV k="Ranking points">{row.points}</KV>

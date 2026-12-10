@@ -710,7 +710,7 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
   affiliatesDay(world);
   under21Day(world);
   seniorCallDay(world);
-  // The under-21 divisions' promotion playoff: drawn when the regular seasons end, then played out.
+  // The under-21 divisions' playoffs: word to the manager whose side is in one.
   under21LeaguesDay(world);
   // Under-21 contracts run to the age limit; the senior manager is warned before they end.
   under21ContractsDay(world);
