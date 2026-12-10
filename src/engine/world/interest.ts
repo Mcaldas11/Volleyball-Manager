@@ -10,6 +10,7 @@
 import { Position, SQUAD_TARGET } from '../model/positions.ts';
 import { willRetire } from './retirement.ts';
 import { wageRoom } from './loans.ts';
+import { settledUntil } from './settled.ts';
 import type { World } from './world.ts';
 
 export interface ClubInterest {
@@ -40,6 +41,9 @@ export function interestedClubs(world: World, p: number): ClubInterest[] {
   for (const n of world.news) {
     if (n.kind === 'rumour' && n.playerIdx === p && n.day > world.day - 120 && n.clubId !== undefined) add({ clubId: n.clubId, why: 'rumour' });
   }
+
+  // Only just signed: nobody wastes his time on him.
+  if (settledUntil(world, p) !== null) return out;
 
   // Keeping tabs: a club his level suits, short at his position or weaker there than him, that could pay him.
   const pos = store.position[p] as Position;

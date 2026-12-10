@@ -15,6 +15,7 @@ import { postMessage } from './inbox.ts';
 import { loanOf, renewalRoom, squadSize, wageRoom } from './loans.ts';
 import { MAX_SQUAD } from '../model/positions.ts';
 import { pendingMoveOf } from './moves.ts';
+import { settledMoveBlock, settledRenewalBlock } from './settled.ts';
 import { contractEndSeason, euros, type World } from './world.ts';
 
 export interface DirectorTask {
@@ -64,9 +65,11 @@ export function directorBlock(world: World, club: Club, p: number, kind: Directo
     const ours = club.players.includes(p) || loanOf(world, p)?.parentClubId === club.id;
     if (!ours) return 'He is not one of yours.';
     if (store.hasFlag(p, PlayerFlag.Youth)) return 'An academy player is promoted, not renewed.';
-    return null;
+    return settledRenewalBlock(world, p);
   }
   if (store.clubId[p] === club.id) return 'He is already yours.';
+  const settled = settledMoveBlock(world, p);
+  if (settled !== null) return settled;
   if (squadSize(world, club) >= MAX_SQUAD) return 'The squad is full.';
   if (world.talks.some((t) => t.playerIdx === p && t.kind === 'loan')) return 'You are already talking to his club about a loan.';
   return null;

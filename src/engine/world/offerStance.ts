@@ -22,6 +22,7 @@ import { PlayerFlag } from '../model/players.ts';
 import type { IncomingOffer } from './negotiation.ts';
 import { postMessage } from './inbox.ts';
 import { seasonsAtClub } from './dressingRoom.ts';
+import { settledUntil } from './settled.ts';
 import type { World } from './world.ts';
 
 export type OfferStance = 'keen' | 'open' | 'staying';
@@ -40,6 +41,7 @@ export function stanceLine(world: World, offer: IncomingOffer): string {
   const promised = world.movePromises?.[offer.playerIdx];
   const held = promised?.kind === 'sale' && offer.fee >= promised.fee * RIGHT_OFFER && offer.loan === undefined
     ? ' You told him he could go if a bid like this came in.' : '';
+  if (offer.loan === undefined && settledUntil(world, offer.playerIdx) !== null) return `${name} has only just signed his contract, he will turn the move down.`;
   switch (stanceOf(world, offer)) {
     case 'keen': return `${name} knows about it, and wants to go to ${buyer}, turn it down and he will want a word with you.${held}`;
     case 'staying': return `${name} is happy here and would rather stay, he may well refuse to go even if you accept.`;
@@ -76,6 +78,8 @@ export function movePull(world: World, buyer: Club, p: number): number {
 
 /** The player's stance on a bid — worked out once, when it is first asked for, and kept. */
 export function stanceOf(world: World, offer: IncomingOffer): OfferStance {
+  // Only just signed: he won't hear of leaving for good, whatever he thought before.
+  if (offer.loan === undefined && settledUntil(world, offer.playerIdx) !== null) return 'staying';
   if (offer.stance !== undefined) return offer.stance;
   const buyer = world.clubs[offer.buyingClubId];
   const pull = buyer !== undefined ? movePull(world, buyer, offer.playerIdx) : 0;

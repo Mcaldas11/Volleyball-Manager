@@ -17,6 +17,7 @@ import { PlayerFlag } from '../model/players.ts';
 import type { Talks } from './deals.ts';
 import { loanOf, MAX_SQUAD, squadSize, wageRoom } from './loans.ts';
 import { pendingMoveOf } from './moves.ts';
+import { noteSignature, settledMoveBlock } from './settled.ts';
 import { newsExtension, postNews } from './news.ts';
 import { willRetire } from './retirement.ts';
 import { contractEndSeason, DAYS_PER_SEASON, seasonEndDay, seasonEndYear, type World } from './world.ts';
@@ -68,6 +69,8 @@ export function preContractBlock(world: World, p: number): string | null {
   if (move !== undefined) {
     return move.toClubId === club.id ? `${name} has already agreed to join you.` : `${name} has already agreed a move to ${world.clubs[move.toClubId]?.name ?? 'another club'}.`;
   }
+  const settled = settledMoveBlock(world, p);
+  if (settled !== null) return settled;
   if (loanOf(world, p) !== undefined) return `${name} is on loan, his parent club holds his contract.`;
   const ends = contractEndSeason(store.contractUntil[p]);
   if (ends > world.season) return `His contract runs to 30 June ${seasonEndYear(world, ends)}, only the last six months are open to approaches.`;
@@ -113,6 +116,7 @@ export function clubKeepsHim(world: World, t: Talks): boolean {
   if (!world.rng.chance(0.2 + loyalty * 0.5)) return false;
   store.contractUntil[p] = seasonEndDay(world.season + world.rng.int(1, 3));
   store.wage[p] = Math.round((store.wage[p] * world.rng.range(1.05, 1.15)) / 1000) * 1000;
+  noteSignature(world, p, club.id, false);
   newsExtension(world, club, p);
   return true;
 }

@@ -23,6 +23,7 @@ import { bidTurnedDown, stanceLine, type OfferStance } from './offerStance.ts';
 import { PlayerFlag } from '../model/players.ts';
 import { endLoan, loanOf, MAX_SQUAD, type LoanBuyClause, type LoanPlayingTime } from './loans.ts';
 import { pendingMoveOf } from './moves.ts';
+import { noteSignature, settledUntil } from './settled.ts';
 import { newsTransfer } from './news.ts';
 import { noteDeparture } from './dressingRoom.ts';
 import { agentFeeRate, agentOf, agentWageFactor, releaseClauseOf, titleOdds } from './contractTerms.ts';
@@ -174,6 +175,7 @@ export function completeTransfer(
   store.clubId[playerIdx] = buyingClub.id;
   store.wage[playerIdx] = wage;
   store.contractUntil[playerIdx] = contractEnd;
+  noteSignature(world, playerIdx, buyingClub.id, true);
   newsTransfer(world, playerIdx, oldClubId, buyingClub.id, fee);
   // A star signed brings supporters in.
   fansSigning(world, buyingClub, playerIdx);
@@ -461,7 +463,7 @@ export function generateIncomingOffers(world: World): void {
   // Bias toward the squad's best players — that is who a bigger club would
   // want. Anyone only here on loan belongs to another club, which sells him.
   const candidates = club.players
-    .filter((p) => loanOf(world, p) === undefined && pendingMoveOf(world, p) === undefined)
+    .filter((p) => loanOf(world, p) === undefined && pendingMoveOf(world, p) === undefined && settledUntil(world, p) === null)
     .sort((a, b) => store.currentAbility[b] - store.currentAbility[a])
     .slice(0, 5);
   if (candidates.length === 0) return;
@@ -533,7 +535,7 @@ export function generateListedBids(world: World): void {
 
   for (const p of club.players) {
     if (!store.hasFlag(p, PlayerFlag.Transferable) || loanOf(world, p) !== undefined) continue;
-    if (pendingMoveOf(world, p) !== undefined) continue;
+    if (pendingMoveOf(world, p) !== undefined || settledUntil(world, p) !== null) continue;
     const bids = world.incomingOffers.filter((o) => o.playerIdx === p && o.loan === undefined);
     if (bids.length >= MAX_LISTED_BIDS || !world.rng.chance(LISTED_BID_CHANCE)) continue;
 

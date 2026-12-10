@@ -18,6 +18,7 @@ import { MONTH_STARTS, postMessage } from './inbox.ts';
 import { loanOf } from './loans.ts';
 import { willRetire } from './retirement.ts';
 import { addPlanTarget, PLAN_DEPTH, planCandidates, squadPlan, tidyPlanTargets } from './squadPlanner.ts';
+import { settledRenewalBlock, settledUntil } from './settled.ts';
 import { contractEndSeason, DAYS_PER_SEASON, seasonEndDay, seasonEndYear, type World } from './world.ts';
 
 export type MeetingKind = 'renew' | 'position' | 'injury' | 'youth' | 'loan' | 'sell' | 'morale';
@@ -125,7 +126,7 @@ export function meetingSuggestions(world: World): Array<Omit<MeetingItem, 'id' |
     const soon = ends === world.season || (ends === world.season + 1 && seasonDay >= 184);
     const age = store.ageOn(p, world.year, 181);
     const promising = age <= 24 && store.potentialAbility[p] >= store.currentAbility[p] + 150;
-    return soon && (core.has(p) || promising) && age <= 32 && !inTalks.has(p) && !willRetire(world, p)
+    return soon && (core.has(p) || promising) && age <= 32 && !inTalks.has(p) && !willRetire(world, p) && settledRenewalBlock(world, p) === null
       && !store.hasFlag(p, PlayerFlag.Transferable) && !remembered(world, 'renew', p);
   }).sort((a, b) => store.currentAbility[b] - store.currentAbility[a]).slice(0, 2);
   for (const p of renew) {
@@ -219,7 +220,7 @@ export function meetingSuggestions(world: World): Array<Omit<MeetingItem, 'id' |
     const wages = [...seniors].map((p) => store.wage[p]).sort((a, b) => a - b);
     const median = wages[Math.floor(wages.length / 2)];
     const spare = byAbility.slice(-3).filter((p) => store.ageOn(p, world.year, 181) >= 28 && store.wage[p] >= median
-      && !store.hasFlag(p, PlayerFlag.Transferable) && !remembered(world, 'sell', p)).slice(0, 1);
+      && !store.hasFlag(p, PlayerFlag.Transferable) && settledUntil(world, p) === null && !remembered(world, 'sell', p)).slice(0, 1);
     for (const p of spare) {
       out.push({
         ...assistant, kind: 'sell', p,

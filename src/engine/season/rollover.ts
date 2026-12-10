@@ -16,6 +16,7 @@ import { growUniquePlayers, MIN_SIGNING_AGE } from '../world/uniquePlayers.ts';
 import { notePlayerEvent } from '../world/playerTimeline.ts';
 import { challengeSeasonEnd } from '../world/challenges.ts';
 import { honourPreContract } from '../world/agents.ts';
+import { noteSignature } from '../world/settled.ts';
 import { judgePhilosophy } from '../world/board.ts';
 import { summerPress } from '../world/pressRoom.ts';
 import { predictionVerdicts } from '../world/predictions.ts';
@@ -449,7 +450,10 @@ function runTransferWindow(world: World): number {
         freeAgents.push(i);
       } else {
         store.contractUntil[i] = seasonEndDay(world.season + world.rng.int(1, 3));
-        if (club !== undefined) newsExtension(world, club, i);
+        if (club !== undefined) {
+          noteSignature(world, i, club.id, false);
+          newsExtension(world, club, i);
+        }
       }
     }
   }
@@ -532,6 +536,7 @@ function runTransferWindow(world: World): number {
         store.contractUntil[p] = club.under21Of !== undefined
           ? under21ContractEnd(world, p, world.season + 1)
           : seasonEndDay(world.season + world.rng.int(1, 4));
+        noteSignature(world, p, club.id, true);
         // A summer signing belongs to the season about to start.
         logTransfer(world, p, -1, club.id, 0, world.season + 1);
         signings.push({ playerIdx: p, from: leftFrom.get(p) ?? -1, to: club.id });

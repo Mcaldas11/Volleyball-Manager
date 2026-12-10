@@ -9,6 +9,7 @@
 
 import type { DeadlinePlan } from './deadline.ts';
 import type { MoveGrievance, MovePromise } from './blockedMoves.ts';
+import type { Signature } from './settled.ts';
 import type { MindGame } from './mindGames.ts';
 import type { ClubEventsState } from './clubEvents.ts';
 import { backgroundReputation, licenceFrom, type CoachBackground } from './coachBackground.ts';
@@ -848,6 +849,8 @@ export interface World {
   unhappyWeeks?: Record<number, number>;
   /** Players who have asked to leave, and where each request stands. */
   transferRequests?: Record<number, TransferRequest>;
+  /** When each player last signed a contract, and with whom: for six months he won't hear of another — see settled.ts. */
+  signatures?: Record<number, Signature>;
   /** Players waiting for a word about a move the club blocked — see blockedMoves.ts. */
   moveGrievances?: Record<number, MoveGrievance>;
   /** What the manager told them there, to be held to: let go for the right offer, or a better contract. */

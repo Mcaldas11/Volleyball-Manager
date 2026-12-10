@@ -31,6 +31,7 @@ import {
   buyClauseText, renewalRoom, startLoan, wageRoom, type LoanBuyClause, type LoanPlayingTime,
 } from './loans.ts';
 import { moveDay, pendingMoveOf, seasonOfDay, windowOpeningLabel } from './moves.ts';
+import { noteSignature, settledUntil } from './settled.ts';
 import { contractEndSeason, euros, seasonEndDay, seasonEndYear, windowCloseDay, type GameMessage, type World } from './world.ts';
 import { AFFILIATE_DISCOUNT, affiliateLoanBlock, isAffiliate } from './affiliates.ts';
 import { agentOf, agentPatience, extrasOf, pruneExtras, releaseClauseOf, setExtras } from './contractTerms.ts';
@@ -603,6 +604,7 @@ function resolveTerms(world: World, club: Club, t: Talks, offer: TalksOffer): vo
       store.wage[p] = offer.wage;
       store.contractUntil[p] = seasonEndDay(endSeason);
       store.morale[p] = Math.min(100, store.morale[p] + 6);
+      noteSignature(world, p, club.id, false);
       const print = signSmallPrint(world, club, p, offer, seasonEndDay(endSeason));
       say(world, {
         subject: `New contract: ${name}`,
@@ -938,9 +940,12 @@ function processSales(world: World): void {
       continue;
     }
     const decision = resolveIncomingMove(world, buyer, o.playerIdx);
+    // He has only just signed here: the answer is no, whatever the terms.
+    const settled = settledUntil(world, o.playerIdx) !== null;
+    if (settled) decision.accepted = false;
     // How he felt about the move all along: one who wanted it goes, one who wanted to stay most likely won't.
     const stance = stanceOf(world, o);
-    decision.accepted = stanceOnAgreedSale(world, o, decision.accepted);
+    decision.accepted = stanceOnAgreedSale(world, o, decision.accepted) && !settled;
     if (decision.accepted) {
       const day = agreeTransfer(world, buyer, o.playerIdx, decision.wage, o.fee, 2);
       removeOffers(world, (x) => x.playerIdx !== o.playerIdx);
@@ -964,7 +969,9 @@ function processSales(world: World): void {
       removeOffers(world, (x) => x.id !== o.id);
       say(world, {
         subject: `${name} rejects ${buyer.name}`,
-        body: stance === 'staying' && o.clause === true
+        body: settled
+          ? `${name} has turned down the move to ${buyer.name}. He has only just signed his contract here, and he is staying.`
+          : stance === 'staying' && o.clause === true
           ? `${name} has turned down the move to ${buyer.name}. They paid his release clause, but he never wanted to leave: he is staying.`
           : stance === 'staying'
             ? `${name} has turned down the move to ${buyer.name}. He never wanted to leave, and he is hurt that the club was ready to let him go.`
@@ -981,7 +988,7 @@ function processSales(world: World): void {
   const players = [...new Set(world.incomingOffers.filter(isOpenBid).map((o) => o.playerIdx))];
   for (const p of players) {
     const bids = world.incomingOffers.filter((o) => o.playerIdx === p && o.loan === undefined);
-    if (bids.length >= MAX_BIDS_PER_PLAYER || !world.rng.chance(RIVAL_BID_CHANCE)) continue;
+    if (bids.length >= MAX_BIDS_PER_PLAYER || settledUntil(world, p) !== null || !world.rng.chance(RIVAL_BID_CHANCE)) continue;
     const top = Math.max(...bids.map((o) => o.fee));
     const level = store.currentAbility[p] / 2000;
     const suitors = world.clubs.filter((c) =>
@@ -1025,7 +1032,7 @@ export function generateClauseBids(world: World): void {
   const store = world.players;
   for (const p of club.players) {
     const clause = extrasOf(world, p)?.releaseClause ?? 0;
-    if (clause <= 0 || loanOf(world, p) !== undefined || pendingMoveOf(world, p) !== undefined) continue;
+    if (clause <= 0 || loanOf(world, p) !== undefined || pendingMoveOf(world, p) !== undefined || settledUntil(world, p) !== null) continue;
     if (world.incomingOffers.some((o) => o.playerIdx === p && o.clause === true)) continue;
     const level = store.currentAbility[p] / 2000;
     const suitors = world.clubs.filter((c) =>

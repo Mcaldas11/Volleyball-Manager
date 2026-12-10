@@ -19,6 +19,7 @@ import { newsPreContract } from './preContracts.ts';
 import { loanOf, wageRoom } from './loans.ts';
 import { completeTransfer } from './negotiation.ts';
 import { hash01 } from './offerStance.ts';
+import { settledUntil } from './settled.ts';
 import { willRetire } from './retirement.ts';
 import { squadPlan } from './squadPlanner.ts';
 import { contractEndSeason, DAYS_PER_SEASON, euros, seasonEndDay, seasonEndYear, type World } from './world.ts';
@@ -99,7 +100,7 @@ export function agentPitch(world: World): number | null {
     const free = store.clubId[p] < 0;
     const leaving = !free && (contractEndSeason(store.contractUntil[p]) <= world.season
       || store.hasFlag(p, PlayerFlag.Transferable) || store.morale[p] < 40);
-    if (!free && !leaving) continue;
+    if (!free && (!leaving || settledUntil(world, p) !== null)) continue;
     if (store.wage[p] > room * 1.3 + 20_000) continue;
     candidates.push(p);
   }
@@ -135,7 +136,7 @@ export function agentPoaching(world: World): number[] {
     if (contractEndSeason(store.contractUntil[p]) !== world.season || pre[p]?.season === world.season) continue;
     if (store.ageOn(p, world.year, 181) >= 33 || willRetire(world, p)) continue;
     if (directorTaskFor(world, p) !== undefined || world.talks.some((t) => t.playerIdx === p)) continue;
-    if (pendingMoveOf(world, p) !== undefined) continue;
+    if (pendingMoveOf(world, p) !== undefined || settledUntil(world, p) !== null) continue;
     const prof = agentProfile(world, p);
     if (hash01(store.id[p] + world.day, 0x90a) >= POACH_CHANCE[prof.style]) continue;
     // A club at his level or better, with room for him — abroad, if the agent's contacts reach.

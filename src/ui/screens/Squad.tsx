@@ -640,7 +640,8 @@ function TransferMenu({ p }: { p: number }): JSX.Element {
       </button>
       {open && (
         <div className="menu-pop menu-pop-right">
-          <button onClick={act(() => g.toggleTransferList(p))}>
+          <button disabled={!listed && g.settledMoveBlock(p) !== null} title={listed ? undefined : g.settledMoveBlock(p) ?? undefined}
+            onClick={act(() => g.toggleTransferList(p))}>
             <Icon name="transfers" size={15} />
             <span className="menu-pop-stack">
               <span>{listed ? 'Remove from transfer list' : 'Add to transfer list'}</span>
@@ -930,7 +931,8 @@ export function PlayerDetail(): JSX.Element | null {
                 );
               })}
               {((isOwn && !isYouth && !u21Coach) || lentOut) && move === null && !retiring && (
-                <button className={expiring ? 'primary' : ''} onClick={() => g.startRenewal(p)}>
+                <button className={expiring ? 'primary' : ''} disabled={renewalTalks === null && g.settledRenewalBlock(p) !== null}
+                  title={renewalTalks === null ? g.settledRenewalBlock(p) ?? undefined : undefined} onClick={() => g.startRenewal(p)}>
                   <Icon name="finances" size={14} />
                   {renewalTalks === null ? 'Renew contract' : renewalTalks.pending !== null ? 'Awaiting his answer' : 'Contract talks'}
                 </button>
@@ -1014,7 +1016,8 @@ export function PlayerDetail(): JSX.Element | null {
               {(elsewhere || (managing && club === null && store.isActive(p))) && move === null && transferTalks?.preContract !== true && (
                 <button
                   className={elsewhere && expiring ? undefined : 'primary'}
-                  title={joinsLater ? `The window is shut, agree a deal now and he joins on ${g.dateLabelForDay(g.joinDay(p))}` : undefined}
+                  disabled={transferTalks === null && g.settledMoveBlock(p) !== null}
+                  title={transferTalks === null && g.settledMoveBlock(p) !== null ? g.settledMoveBlock(p)! : joinsLater ? `The window is shut, agree a deal now and he joins on ${g.dateLabelForDay(g.joinDay(p))}` : undefined}
                   onClick={() => g.startNegotiation(p)}
                 >
                   <Icon name="transfers" size={14} />

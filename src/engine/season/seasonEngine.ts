@@ -24,6 +24,7 @@ import { delegationDay } from '../world/delegation.ts';
 import { staffHiringDay } from '../world/staffHiring.ts';
 import { directorDay } from '../world/director.ts';
 import { blockedMovesDay } from '../world/blockedMoves.ts';
+import { pruneSignatures } from '../world/settled.ts';
 import { mindGamesDay } from '../world/mindGames.ts';
 import { clubEventsDay } from '../world/clubEvents.ts';
 import { relationshipsWeek } from '../world/relationships.ts';
@@ -724,6 +725,7 @@ export function advanceDay(world: World, ctx: SeasonContext, opts: AdvanceOption
   // The director's next move wherever an answer has come back — and whatever the delegates have to do.
   directorDay(world);
   blockedMovesDay(world);
+  if (world.day % 7 === 0) pruneSignatures(world);
   mindGamesDay(world);
   // Club life between the matches: now and then, something for the manager to decide.
   clubEventsDay(world);

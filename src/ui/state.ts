@@ -82,6 +82,7 @@ import { congratulate as congratulatePlayers, congratulationBlock, honouredIn } 
 import {
   answerGrievance, grievanceOf, MOVE_REPLY_LINES, movePromiseOf, type MoveGrievance, type MovePromise, type MoveReply,
 } from '../engine/world/blockedMoves.ts';
+import { settledMoveBlock, settledRenewalBlock } from '../engine/world/settled.ts';
 import { requestUpgrade, upgradeBlock, type FacilityKind } from '../engine/world/facilities.ts';
 import { chooseSponsor, setTicketPrice } from '../engine/world/commercial.ts';
 import { endAffiliation, proposeAffiliation } from '../engine/world/affiliates.ts';
@@ -6897,6 +6898,13 @@ class Game {
       this.emit();
       return;
     }
+    // Only just signed for his club — unless he is here on loan and has asked to stay.
+    const settled = this.settledMoveBlock(playerIdx);
+    if (settled !== null) {
+      this.notice = settled;
+      this.emit();
+      return;
+    }
     // A loanee bought by the club he plays for takes no new place in the squad.
     if (squadSize(world, club) >= MAX_SQUAD && loanOf(world, playerIdx)?.loanClubId !== club.id) {
       this.notice = 'The squad is full, release a player first.';
@@ -6910,6 +6918,18 @@ class Game {
       return;
     }
     this.openTalksView(openTalks(world, club, playerIdx, 'transfer').id);
+  }
+
+  /** Why a player won't hear of a transfer: he has only just signed — see settled.ts. Null when he would. */
+  settledMoveBlock(playerIdx: number): string | null {
+    const world = this.world;
+    if (world === null || loanOf(world, playerIdx)?.wantsToStay !== undefined) return null;
+    return settledMoveBlock(world, playerIdx);
+  }
+
+  /** Why a player won't talk about a new contract: he has only just signed the one he has. */
+  settledRenewalBlock(playerIdx: number): string | null {
+    return this.world === null ? null : settledRenewalBlock(this.world, playerIdx);
   }
 
   /** Why the manager can't approach a player for a pre-contract today — null when he can. */
@@ -6996,6 +7016,12 @@ class Game {
       this.emit();
       return;
     }
+    const settled = settledRenewalBlock(world, playerIdx);
+    if (settled !== null) {
+      this.notice = settled;
+      this.emit();
+      return;
+    }
     if (refusesToRenew(world, club, playerIdx)) {
       this.notice = `${name} doesn't want to discuss a new contract, he feels he has outgrown the club.`;
       this.emit();
@@ -7065,6 +7091,12 @@ class Game {
     if (world === null || !this.ownContracted(playerIdx)) return;
     const store = world.players;
     const on = !store.hasFlag(playerIdx, PlayerFlag.Transferable);
+    const settled = on ? settledMoveBlock(world, playerIdx) : null;
+    if (settled !== null) {
+      this.notice = settled;
+      this.emit();
+      return;
+    }
     store.setFlag(playerIdx, PlayerFlag.Transferable, on);
     this.notice = on
       ? `${store.fullName(playerIdx)} is on the transfer list, ${this.listingNote()}`

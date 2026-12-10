@@ -16,6 +16,7 @@ import { completeTransfer, generateIncomingOffers, generateListedBids } from './
 import { pendingMoveOf, windowOpeningLabel } from './moves.ts';
 import { followed, postNews } from './news.ts';
 import { hash01 } from './offerStance.ts';
+import { settledUntil } from './settled.ts';
 import { euros, nextTransferWindow, seasonEndDay, windowCloseDay, type World } from './world.ts';
 import { planDeadline } from './deadline.ts';
 
@@ -29,7 +30,7 @@ export function rumoursAboutUs(world: World): void {
   if (hash01(world.day, club.id * 3 + 1) >= RUMOUR_CHANCE) return;
   const store = world.players;
   const best = club.players
-    .filter((p) => loanOf(world, p) === undefined && pendingMoveOf(world, p) === undefined && !store.hasFlag(p, PlayerFlag.Youth))
+    .filter((p) => loanOf(world, p) === undefined && pendingMoveOf(world, p) === undefined && !store.hasFlag(p, PlayerFlag.Youth) && settledUntil(world, p) === null)
     .sort((a, b) => store.currentAbility[b] - store.currentAbility[a]).slice(0, 5);
   if (best.length === 0) return;
   const p = best[Math.floor(hash01(world.day, club.id * 3 + 2) * best.length)];
@@ -110,7 +111,7 @@ export function pickLateDeals(world: World): LateDeal[] {
     if (seller.id === world.userClubId || !followed(world, seller) || seller.players.length <= 14) continue;
     if (hash01(world.day, seller.id * 17 + 5) > 0.35) continue;
     const fringe = [...seller.players].sort((a, b) => store.currentAbility[a] - store.currentAbility[b])
-      .filter((p) => loanOf(world, p) === undefined && pendingMoveOf(world, p) === undefined)[0];
+      .filter((p) => loanOf(world, p) === undefined && pendingMoveOf(world, p) === undefined && settledUntil(world, p) === null)[0];
     if (fringe === undefined) continue;
     const buyers = world.clubs.filter((c) => c.id !== seller.id && c.id !== world.userClubId && c.nation === seller.nation && c.under21Of === undefined &&
       c.players.length > 0 && c.players.length < MAX_SQUAD - 1 && c.reputation >= seller.reputation - 500);
