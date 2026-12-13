@@ -109,9 +109,13 @@ export const NATIONS: readonly NationDef[] = [
   { code: 'RSA', name: 'South Africa', strength: 44, poolSize: 2.5, heightBias: 1.0, leagueTiers: 1, nameGroup: 'african', confederation: 'CAVB' },
 ];
 
-export const NATION_BY_CODE: ReadonlyMap<string, number> = new Map(
-  NATIONS.map((n, i) => [n.code, i]),
-);
+/** Other codes the sources use for the same countries: Romania's old IOC code, Serbia and Montenegro's, Yugoslavia's. */
+const CODE_ALIASES: Readonly<Record<string, string>> = { ROM: 'ROU', SCG: 'SRB', YUG: 'SRB', TCH: 'CZE', URS: 'RUS' };
+
+export const NATION_BY_CODE: ReadonlyMap<string, number> = new Map([
+  ...NATIONS.map((n, i): [string, number] => [n.code, i]),
+  ...Object.entries(CODE_ALIASES).map(([alias, code]): [string, number] => [alias, NATIONS.findIndex((n) => n.code === code)]),
+]);
 
 export function nationIndex(code: string): number {
   return NATION_BY_CODE.get(code) ?? 0;

@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { bankFor, NAME_BANKS } from '../../src/engine/world/names.ts';
 import { NATIONS } from '../../src/engine/world/nations.ts';
 import { readdirSync, unlinkSync } from 'node:fs';
+import { fillNationsFromFlags } from './flagNations.ts';
 import { decode, Disallowed, fetchStats, getImage, getPage, LOGO_DIR, PHOTO_DIR, nameKey, splitSurnameFirst, textLines, titleCase } from './http.ts';
 
 /** `--women`: the women's leagues, into a file of their own. */
@@ -1040,6 +1041,8 @@ async function fetchWikiLeague(def: WikiLeague): Promise<RealLeague> {
         const bare = cell.replace(/\s[\w:-]+='[^']*'/g, '').replace(/\s[\w:-]+="[^"]*"/g, '');
         const names = bare.split(/<br\s*\/?>|\n|,/).map(cellText).filter((n) => /\p{L}{2,}\s+\p{L}{2,}/u.test(n) && n.length < 40);
         for (const full of names) {
+          // A position's heading in the cell ("Puntas receptoras"), no player.
+          if (/^(puntas?|centrales|opuestas?|armadoras?|l[ií]beros?|receptoras?)\b/i.test(full)) continue;
           if (club.players.some((p) => nameKey(`${p.first} ${p.last}`) === nameKey(full))) continue;
           const words = full.split(/\s+/);
           const p = emptyPlayer();
@@ -1560,6 +1563,8 @@ interface Correction {
   last?: string;
   /** Add him: a player the source leaves out. */
   add?: boolean;
+  /** His nationality, where the source has none or the wrong one (an FIVB code). */
+  country?: string;
   /** Another name the same player goes by on other sites. */
   aka?: string;
   position?: RealPosition;
@@ -1620,6 +1625,7 @@ function applyCorrections(leagues: RealLeague[]): void {
     if (f.secondary !== undefined) p.secondary = f.secondary;
     const when = parseDate(f.born);
     if (when !== null) { p.birthYear = when.year; p.birthDay = when.day; }
+    if (f.country !== undefined) p.nation = f.country;
     if (f.heightCm !== undefined) p.heightCm = f.heightCm;
     if (f.ability !== undefined) p.ability = f.ability;
     if (f.potential !== undefined) p.potential = f.potential;
@@ -1771,6 +1777,11 @@ async function main(): Promise<void> {
       log(`FAILED: ${(r.reason as Error).message}`);
     }
   }
+  // Sources that give no nationality: the flags on Wikipedia's season articles.
+  await fillNationsFromFlags(leagues.filter((l) => want(l.nation)), WOMEN, log);
+  // Old codes some portals still use (Romania's ROM): the one the game knows.
+  const OLD_CODES: Record<string, string> = { ROM: 'ROU', SCG: 'SRB', YUG: 'SRB' };
+  for (const l of leagues) for (const c of l.clubs) for (const p of [...c.players, ...(c.youth ?? [])]) if (p.nation !== null && OLD_CODES[p.nation] !== undefined) p.nation = OLD_CODES[p.nation];
   leagues.sort((a, b) => a.nation.localeCompare(b.nation) || a.tier - b.tier);
 
   // Under-21 squads, onto their top-flight clubs.

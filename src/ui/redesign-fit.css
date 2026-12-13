@@ -1545,6 +1545,9 @@ html.short-window .staff-slot {
 .staff-slot {
   position: relative;
 }
+/* The buttons over the card: the name closes up beside them, never under them. */
+.staff-slot:is(:hover, :focus-within) .staff-slot-main { padding-right: 82px; }
+.staff-slot:is(:hover, :focus-within) .staff-slot-rating { visibility: hidden; }
 .staff-slot:hover .staff-actions,
 .staff-slot:focus-within .staff-actions {
   opacity: 1;
@@ -4158,7 +4161,11 @@ html.phone .deal-actions { padding: 8px 12px; }
 html.phone .deal-actions button { padding: 8px 12px; }
 
 /* ---- No table ever moves sideways: in a narrower window its cells close up ---- */
-@media (max-width: 1440px) {
+@media (max-width: 1920px) {
+  .vm-shell .tr-individual .table-wrap .dd { max-width: 132px; }
+  .vm-shell .tr-individual .table-wrap > table :is(th, td) { padding-inline: 6px; }
+}
+@media (max-width: 1700px) {
   .vm-shell :is(.sp-scroll, .tr-individual .table-wrap, .rc-scroll) > table :is(th, td) { padding-inline: 5px; }
   .vm-shell .tr-individual .table-wrap .dd-trigger { min-width: 0; padding-inline: 8px; }
   .md-banner-trip { white-space: nowrap; }
