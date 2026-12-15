@@ -39,7 +39,7 @@ export function honourOf(
 /** How big a title is: the world first, then a continent's best, a top-flight league, the cups. */
 export function prestige(h: Honour): number {
   if (h.kind === 'clubworld') return 6;
-  if (h.kind === 'continental') return h.key === 'cont:CEV:2' ? 4 : 5;
+  if (h.kind === 'continental') return h.key === 'cont:CEV:2' ? 4 : h.key === 'cont:CEV:3' ? 3.5 : h.key?.startsWith('reg:') === true ? 3.2 : 5;
   if (h.kind === 'league') return h.tier <= 1 ? 4.5 : 2.5;
   if (h.kind === 'cup') return 3;
   if (h.kind === 'supercup') return 2;

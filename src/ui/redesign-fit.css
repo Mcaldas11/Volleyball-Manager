@@ -1106,8 +1106,12 @@ html.short-window .vm-shell .ov-person {
 .vm-shell .competition-workspace .comps-grid,
 .vm-shell .comps .comps-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  overflow: hidden;
+  /* Cards past the first row scroll inside the panel: never cut off out of reach. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
+.vm-shell .comps .comps-grid::-webkit-scrollbar { display: none; }
 html.short-window .vm-shell .comps .comp-card .comp-mini-row:nth-child(n + 4) {
   display: none;
 }
@@ -4176,3 +4180,27 @@ html.short-window .athlete-dossier > .athlete-key-attributes { flex: none; }
 /* A short window: the nation's column scrolls as one, its lists whole. */
 html.short-window .vm-shell .intl-side { overflow-x: hidden !important; overflow-y: auto !important; }
 html.short-window .vm-shell .intl-side > :is(.intl-list, .intl-honours).paged { flex: none !important; height: auto !important; max-height: none !important; overflow: visible !important; }
+
+/* ---- Zoomed interface (text size 1.1 or 1.25): what doesn't fit scrolls inside its panel, never cut off out of reach ---- */
+.vm-shell .calendar-workspace .cal-side,
+.vm-shell .athlete-lineup,
+.vm-shell .athlete-dossier > .athlete-key-attributes,
+.vm-shell .finance-control {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: none;
+}
+.vm-shell .calendar-workspace .cal-side::-webkit-scrollbar,
+.vm-shell .athlete-lineup::-webkit-scrollbar,
+.vm-shell .athlete-dossier > .athlete-key-attributes::-webkit-scrollbar,
+.vm-shell .finance-control::-webkit-scrollbar {
+  display: none;
+}
+/* Its own height, never squeezed to a sliver under the panel above. */
+.vm-shell .finance-control > .vm-panel:last-child {
+  min-height: min-content;
+}
+.vm-shell .athlete-lineup > *,
+.vm-shell .calendar-workspace .cal-side > * {
+  flex-shrink: 0;
+}

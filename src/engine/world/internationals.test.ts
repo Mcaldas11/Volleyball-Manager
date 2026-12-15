@@ -81,7 +81,10 @@ test('a tournament plays out: pools, a bracket to a final and a bronze match, me
   const record = internationals(world).history.find((h) => h.name === 'European Championship 2026')!;
   assert.deepEqual(record.podium.slice(0, 3), euro.placings.slice(0, 3));
   const store = world.players;
-  for (let i = 0; i < store.count; i++) assert.ok(!store.hasFlag(i, PlayerFlag.OnDuty), 'nobody is left away');
+  // Nobody is left away, but for a tournament still on (the Asian Games run into October).
+  const away = new Set(internationals(world).tournaments.filter((t) => t.status !== 'done' && t.status !== 'planned')
+    .flatMap((t) => t.squads.flatMap(([, ps]) => ps)));
+  for (let i = 0; i < store.count; i++) assert.ok(away.has(i) || !store.hasFlag(i, PlayerFlag.OnDuty), 'nobody is left away');
 });
 
 test('called-up players are away from their clubs until their team goes out, and earn caps when they play', () => {
@@ -362,7 +365,9 @@ test('a save that comes to the internationals mid-season gets the Nations League
   world.day += 120;
   internationalDay(world);
   const I = internationals(world);
-  assert.deepEqual(I.tournaments.map((t) => t.kind), ['nationsLeague']);
+  // Next June's Nations League and second tier, nothing of the summer gone.
+  assert.ok(I.tournaments.some((t) => t.kind === 'nationsLeague'));
+  assert.ok(I.tournaments.every((t) => ['nationsLeague', 'golden', 'silver', 'games'].includes(t.kind) && t.startDay > world.day));
   assert.ok(I.vacancies.length >= 3);
 });
 
@@ -431,4 +436,32 @@ test('the road ahead: what is drawn this season, then what the cycle brings, in 
   const worlds = road.find((e) => e.name === 'World Championship 2027')!;
   assert.equal(worlds.tournament, undefined, 'not drawn until its season starts');
   assert.equal(worlds.drawDay, 365);
+});
+
+test('the second tier: the Golden and Silver Leagues for Europe outside the Nations League, and the Games of the year', () => {
+  const { world } = start(41);
+  const vnl = new Set(byKind(world, 'nationsLeague')[0].teams);
+  const golden = byKind(world, 'golden');
+  const euro = golden.find((t) => t.confederation === 'CEV');
+  assert.ok(euro !== undefined, 'a Golden League');
+  assert.equal(euro.name, 'European Golden League 2027');
+  assert.ok(euro.teams.length >= 4 && euro.teams.length <= 12);
+  for (const n of euro.teams) {
+    assert.equal(NATIONS[n].confederation, 'CEV');
+    assert.ok(!vnl.has(n), 'no Nations League nation');
+  }
+  const silver = byKind(world, 'silver')[0];
+  if (silver !== undefined) for (const n of silver.teams) assert.ok(!euro.teams.includes(n), 'Silver below Golden');
+  const panAm = golden.find((t) => t.confederation === 'NORCECA');
+  if (panAm !== undefined) {
+    assert.equal(panAm.name, 'Pan American Cup 2027');
+    assert.ok(panAm.teams.every((n) => ['NORCECA', 'CSV'].includes(NATIONS[n].confederation)));
+  }
+  // 2026: the Asian Games, after the Asian Championship.
+  const asian = byKind(world, 'games').find((t) => t.confederation === 'AVC');
+  assert.ok(asian !== undefined, 'the Asian Games');
+  assert.equal(asian.name, 'Asian Games 2026');
+  assert.ok(asian.teams.every((n) => NATIONS[n].confederation === 'AVC'));
+  const champ = byKind(world, 'continental').find((t) => t.confederation === 'AVC')!;
+  assert.ok(asian.startDay > Math.max(...champ.knockoutDays));
 });

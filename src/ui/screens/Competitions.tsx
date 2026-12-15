@@ -19,6 +19,9 @@ const REGION: Readonly<Record<string, string>> = {
   NORCECA: 'North & Central America',
   AVC: 'Asia',
   CAVB: 'Africa',
+  MEVZA: 'Central Europe',
+  Baltic: 'Baltic',
+  BeNe: 'Belgium & Netherlands',
 };
 
 /** "National cup", "Europe", "World"… — the kicker over a competition's name. */
@@ -210,7 +213,9 @@ function BrowseBar(): JSX.Element {
   const g = useGame();
   const world = g.world!;
   const cups = world.competitions.filter(isCupCompetition);
-  const worldwide = cups.filter((c) => c.kind === 'continental' || c.kind === 'clubworld');
+  const regionOrder = (c: Competition): number => (c.kind === 'clubworld' ? -1 : Object.keys(REGION).indexOf(c.organizer ?? ''));
+  const worldwide = cups.filter((c) => c.kind === 'continental' || c.kind === 'clubworld')
+    .sort((a, b) => regionOrder(a) - regionOrder(b) || (a.key ?? '').localeCompare(b.key ?? ''));
   const national = cups.filter((c) => c.kind === 'cup' || c.kind === 'supercup').sort((a, b) => a.name.localeCompare(b.name));
   const leagues = world.competitions
     .filter((c) => c.kind === 'league' && c.participants.length > 0)
@@ -224,7 +229,9 @@ function BrowseBar(): JSX.Element {
         onChange={(id) => g.openCompetition(id)}
         menuWidth={340}
         options={[
-          ...worldwide.map((c) => ({ value: c.id, label: c.name, group: 'Continental & world', icon: <Icon name="world" size={14} /> })),
+          ...worldwide.map((c) => ({
+            value: c.id, label: c.name, group: c.kind === 'clubworld' ? 'World' : competitionKind(c), icon: <Icon name="world" size={14} />,
+          })),
           ...leagues.map((c) => ({
             value: c.id, label: c.name, text: `${c.name} ${NATIONS[c.nation]?.name ?? ''}`, group: 'Leagues',
             icon: <Flag nation={c.nation} />, hint: tierName(c.tier),

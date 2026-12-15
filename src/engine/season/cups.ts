@@ -64,6 +64,7 @@ const CONTINENTAL_NAMES: Readonly<Record<string, string>> = {
   'CEV:1': 'Champions Cup',
   'CEV:2': 'Continental Cup',
   'CEV:Q': 'Champions Cup Qualifying',
+  'CEV:3': 'Challenge Cup',
   'CSV:1': 'South American Club Championship',
   'NORCECA:1': 'NORCECA Club Championship',
   'AVC:1': 'Asian Club Championship',
@@ -78,8 +79,24 @@ const CONTINENTAL_NAMES: Readonly<Record<string, string>> = {
 const SLOTS: Readonly<Record<string, readonly number[]>> = {
   'CEV:1': [2, 2, 2, 2, 1, 1, 1, 1],
   'CEV:2': [2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  // The Challenge Cup: the clubs below those, from every nation in Europe.
+  'CEV:3': [1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   other: [2, 2, 1, 1, 1, 1],
 };
+const CHALLENGE_SIZE = 32;
+
+/** The regional leagues: the clubs of neighbouring nations, meeting alongside their own leagues. */
+export const REGIONAL_LEAGUES: ReadonlyArray<{ key: string; name: string; organizer: string; nations: readonly string[] }> = [
+  { key: 'reg:MEVZA', name: 'MEVZA League', organizer: 'MEVZA', nations: ['AUT', 'SLO', 'CRO', 'HUN', 'SVK'] },
+  { key: 'reg:BALTIC', name: 'Baltic League', organizer: 'Baltic', nations: ['EST', 'LAT'] },
+  { key: 'reg:BENE', name: 'BeNe Conference', organizer: 'BeNe', nations: ['BEL', 'NED'] },
+];
+const REGIONAL_SIZE = 8;
+
+/** A regional league (MEVZA, Baltic, BeNe): played as a cup, groups and a final four. */
+export function isRegionalLeague(comp: Pick<Competition, 'key'>): boolean {
+  return comp.key?.startsWith('reg:') === true;
+}
 
 /** A cup's format and days, on the season's calendar (see calendar.ts). */
 function formatFor(comp: Competition, entrants: number, cal: ClubCalendar = LEGACY_CALENDAR): CupFormat {
@@ -106,6 +123,23 @@ function formatFor(comp: Competition, entrants: number, cal: ClubCalendar = LEGA
       size: 16, groups: 0, doubleRoundRobin: false,
       groupDays: [], knockoutDays: cal.cevCup,
       neutral: 'final', prizePool: 700_000, reputation: 7500,
+    };
+  }
+  if (key === 'cont:CEV:3') {
+    // A round before the CEV Cup's first, then a week after each of its rounds.
+    return {
+      size: CHALLENGE_SIZE, groups: 0, doubleRoundRobin: false,
+      groupDays: [], knockoutDays: [cal.cevCup[0] - 7, ...cal.cevCup.map((d) => d + 7)],
+      neutral: 'final', prizePool: 350_000, reputation: 6000,
+    };
+  }
+  if (key.startsWith('reg:')) {
+    // Two groups of four home and away on the Champions League's weeks, then a final four at one venue.
+    const last = cal.lastCupDay - 10;
+    return {
+      size: REGIONAL_SIZE, groups: 2, doubleRoundRobin: true,
+      groupDays: cal.championsLeague.groupDays.map((d) => d + 3), knockoutDays: [last, last + 1],
+      neutral: 'all', prizePool: 200_000, reputation: 5000,
     };
   }
   if (comp.kind === 'continental') {
@@ -144,7 +178,7 @@ function formatFor(comp: Competition, entrants: number, cal: ClubCalendar = LEGA
 /** The last day a cup's match may go on: a national cup, the CEV Cup and the Champions League's
  *  rounds before its Final Four finish before the league playoffs; the rest by the end of the club season. */
 function cupLimit(cal: ClubCalendar, comp: Competition, roundDay?: number): number {
-  const early = comp.kind === 'cup' || comp.key === 'cont:CEV:2' ||
+  const early = comp.kind === 'cup' || comp.key === 'cont:CEV:2' || comp.key === 'cont:CEV:3' || isRegionalLeague(comp) ||
     (comp.key === 'cont:CEV:1' && (roundDay === undefined || roundDay <= cal.lastCupDay));
   return early ? cal.lastCupDay : Math.max(cal.lastCupDay, cal.clubSeasonEnd);
 }
@@ -294,7 +328,7 @@ export function ensureCupCompetitions(world: World): void {
   }
 
   for (const conf of CONFEDERATIONS) {
-    for (const level of conf === 'CEV' ? ['1', '2', 'Q'] : ['1']) {
+    for (const level of conf === 'CEV' ? ['1', '2', '3', 'Q'] : ['1']) {
       const key = `cont:${conf}:${level}`;
       if (byKey.has(key)) continue;
       const name = CONTINENTAL_NAMES[`${conf}:${level}`];
@@ -313,6 +347,12 @@ export function ensureCupCompetitions(world: World): void {
       const f = formatFor({ key, kind: 'continental' } as Competition, 0);
       created.push(newCupCompetition(world, key, name, 'continental', -1, conf, f.reputation, f.prizePool));
     }
+  }
+
+  for (const r of REGIONAL_LEAGUES) {
+    if (byKey.has(r.key)) continue;
+    const f = formatFor({ key: r.key, kind: 'continental' } as Competition, 0);
+    created.push(newCupCompetition(world, r.key, r.name, 'continental', -1, r.organizer, f.reputation, f.prizePool));
   }
 
   if (!byKey.has('clubworld')) {
@@ -359,6 +399,8 @@ function drawEntrants(world: World, comps: Competition[], fromStandings: boolean
       comp.participants = [champion, second].filter((c): c is number => c !== undefined && c >= 0);
     } else if (key === QUALIFYING_KEY) {
       comp.participants = qualifyingEntrants(world, fromStandings, takenIn('CEV'));
+    } else if (key.startsWith('reg:')) {
+      comp.participants = regionalEntrants(world, key, fromStandings);
     } else if (comp.kind === 'continental') {
       const [, conf, level] = key.split(':');
       comp.participants = continentalEntrants(world, conf as Confederation, Number(level), fromStandings, takenIn(conf));
@@ -374,7 +416,7 @@ function continentalEntrants(
   world: World, conf: Confederation, level: number, fromStandings: boolean, taken: Set<number>,
 ): number[] {
   // The Champions League keeps its last places for the clubs that come through the qualifying.
-  const size = conf === 'CEV' ? (level === 1 ? CL_SIZE - CL_QUALIFIERS : 16) : 8;
+  const size = conf === 'CEV' ? (level === 1 ? CL_SIZE - CL_QUALIFIERS : level === 3 ? CHALLENGE_SIZE : 16) : 8;
   const slots = SLOTS[conf === 'CEV' ? `CEV:${level}` : 'other'];
   const nations = NATIONS.map((_, i) => i)
     .filter((i) => NATIONS[i].confederation === conf)
@@ -405,6 +447,22 @@ function continentalEntrants(
     }
   }
   return seeded(world, out);
+}
+
+/** A regional league's eight: the best clubs of its nations, a nation at a time in turn. Its clubs still play in Europe. */
+function regionalEntrants(world: World, key: string, fromStandings: boolean): number[] {
+  const region = REGIONAL_LEAGUES.find((r) => r.key === key);
+  if (region === undefined) return [];
+  const orders = region.nations
+    .map((code) => NATIONS.findIndex((n) => n.code === code))
+    .filter((n) => n >= 0)
+    .map((n) => topFlightOrder(world, n, fromStandings));
+  const out: number[] = [];
+  for (let i = 0; out.length < REGIONAL_SIZE && orders.some((o) => i < o.length); i++) {
+    for (const o of orders) if (i < o.length && out.length < REGIONAL_SIZE) out.push(o[i]);
+  }
+  // A league needs its two groups of four.
+  return out.length < REGIONAL_SIZE ? [] : seeded(world, out);
 }
 
 /** The Champions League qualifying: the champion of every European nation with no

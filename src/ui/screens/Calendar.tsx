@@ -555,6 +555,7 @@ export function shortCompName(comp: Competition | undefined): string {
   if (comp === undefined || comp.kind === 'league') return '';
   if (comp.key === 'cont:CEV:1') return 'CL';
   if (comp.key === 'cont:CEV:2') return 'Continental Cup';
+  if (comp.key === 'cont:CEV:3') return 'Challenge Cup';
   if (comp.kind === 'clubworld') return 'CWC';
   if (comp.kind === 'friendly') return 'Friendly';
   if (comp.kind === 'supercup') return 'Super Cup';

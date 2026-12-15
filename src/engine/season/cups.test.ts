@@ -222,3 +222,30 @@ test('a save that had drawn a Club World Championship for an off year has it cal
     assert.equal(f.day, -1);
   }
 });
+
+test('the Challenge Cup takes the European clubs below the CEV Cup, and the regional leagues their own nations\' best', () => {
+  const { world } = season;
+  const cc = world.competitions.find((c) => c.key === 'cont:CEV:3')!;
+  assert.equal(cc.name, 'Challenge Cup');
+  assert.ok(cc.cup !== undefined && cc.participants.length >= 16, 'drawn and played');
+  assert.ok(cc.champion >= 0 || cc.cup.bracket?.resolved === true, 'finished');
+  const higher = new Set(world.competitions.filter((c) => c.key === 'cont:CEV:1' || c.key === 'cont:CEV:2').flatMap((c) => c.participants));
+  for (const c of cc.participants) {
+    assert.equal(NATIONS[world.clubs[c].nation].confederation, 'CEV');
+    assert.ok(!higher.has(c), 'no club in two European cups');
+  }
+  for (const [key, codes] of [['reg:MEVZA', ['AUT', 'SLO', 'CRO', 'HUN', 'SVK']], ['reg:BENE', ['BEL', 'NED']]] as const) {
+    const comp = world.competitions.find((c) => c.key === key)!;
+    assert.ok(comp !== undefined, key);
+    for (const c of comp.participants) assert.ok((codes as readonly string[]).includes(NATIONS[world.clubs[c].nation].code), `${key}: its own nations`);
+    if (comp.participants.length > 0) assert.equal(comp.cup?.groups.length, 2, `${key}: two groups, then a final four`);
+  }
+});
+
+test('an older save without the Challenge Cup or the regional leagues gets them', () => {
+  const world = generateWorld({ seed: 94, startYear: 2026, scale: 'small', manager: stubManager() });
+  world.competitions = world.competitions.filter((c) => c.key !== 'cont:CEV:3' && !(c.key ?? '').startsWith('reg:'));
+  world.competitions.forEach((c, i) => { c.id = i; });
+  ensureCupCompetitions(world);
+  for (const key of ['cont:CEV:3', 'reg:MEVZA', 'reg:BALTIC', 'reg:BENE']) assert.ok(world.competitions.some((c) => c.key === key), key);
+});

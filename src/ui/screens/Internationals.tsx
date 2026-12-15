@@ -73,6 +73,13 @@ function qualificationRule(t: Tournament): string {
     nationsLeague: 'The same eighteen every year, bar one: the last-placed nation goes down, and the best-ranked nation outside the league comes up.',
     qualifier: `Pools of four: the winners, the runners-up and the best third-placed teams take the ${t.places ?? 0} places at the championship.`,
     friendly: 'Arranged between the two federations: one match, for the practice, it counts for caps, not for the ranking.',
+    golden: t.confederation === 'CEV'
+      ? 'The European nations outside the Nations League: the last Silver League winners, and the rest by world ranking, 12 nations.'
+      : t.confederation === 'NORCECA'
+        ? 'The nations of North, Central and South America outside the Nations League, by world ranking, up to 10.'
+        : 'The Asian nations outside the Nations League, by world ranking, up to 10.',
+    silver: 'The European nations below the Golden League, by world ranking, 12 nations. The winners go up to the Golden League.',
+    games: 'The hosts, and the nations of the region free on its dates, by world ranking.',
   };
   return rules[t.kind];
 }
@@ -80,7 +87,7 @@ function qualificationRule(t: Tournament): string {
 /** The colour a kind of tournament is marked with. */
 const KIND_CLASS: Readonly<Record<TournamentKind, string>> = {
   olympics: 'k-olympics', worlds: 'k-worlds', continental: 'k-continental', qualifier: 'k-qualifier', nationsLeague: 'k-vnl',
-  friendly: 'k-qualifier',
+  friendly: 'k-qualifier', golden: 'k-continental', silver: 'k-qualifier', games: 'k-worlds',
 };
 
 /** The nation the manager follows: the one he coaches, or his own. */

@@ -48,7 +48,7 @@
  */
 
 import { spellsOf } from './clubHistory.ts';
-import { intlEventDays, plannedEventDays, type IntlKind } from './calendar.ts';
+import { calendarOf, gamesYear, intlEventDays, plannedEventDays, type IntlKind } from './calendar.ts';
 import { frameOf, frameVerdict, framedSquad } from './nationalExtras.ts';
 import { nationalCampDay, nationalChemistryFor, nationalTogether, seedNationalChemistry } from './nationalChemistry.ts';
 import { Rng } from '../core/rng.ts';
@@ -76,7 +76,7 @@ import {
   DAYS_PER_SEASON, euros, type Competition, type Fixture, type GameMessage, type NationalTeam, type World,
 } from './world.ts';
 
-export type TournamentKind = 'nationsLeague' | 'continental' | 'worlds' | 'olympics' | 'qualifier' | 'friendly';
+export type TournamentKind = 'nationsLeague' | 'continental' | 'worlds' | 'olympics' | 'qualifier' | 'friendly' | 'golden' | 'silver' | 'games';
 
 export interface IntlMatch {
   id: number;
@@ -305,6 +305,42 @@ const CONTINENTAL: Readonly<Record<Confederation, { name: string; champions: str
   CAVB: { name: 'African Championship', champions: 'African champions' },
 };
 
+/** The second tier, for the nations outside the Nations League: each confederation's that has one. */
+const SECOND_TIER: Readonly<Partial<Record<Confederation, { name: string; size: number }>>> = {
+  CEV: { name: 'European Golden League', size: 12 },
+  AVC: { name: 'Asian Nations Cup', size: 10 },
+  // The NORCECA's, open to South America too.
+  NORCECA: { name: 'Pan American Cup', size: 10 },
+};
+const SILVER = { name: 'European Silver League', size: 12 };
+/** The multi-sport Games, every four years. */
+const GAMES: Readonly<Partial<Record<Confederation, { name: string; size: number }>>> = {
+  CEV: { name: 'European Games', size: 12 },
+  AVC: { name: 'Asian Games', size: 12 },
+  NORCECA: { name: 'Pan American Games', size: 8 },
+  CAVB: { name: 'African Games', size: 8 },
+};
+
+/** The name of a tournament kind's competition, a confederation's where it has one. */
+export function tournamentName(kind: TournamentKind, conf: Confederation | null): string {
+  switch (kind) {
+    case 'worlds': return 'World Championship';
+    case 'olympics': return 'Summer Games';
+    case 'friendly': return 'International friendly';
+    case 'nationsLeague': return 'Nations Cup';
+    case 'qualifier': return `${CONTINENTAL[conf ?? 'CEV'].name} Qualifiers`;
+    case 'golden': return SECOND_TIER[conf ?? 'CEV']?.name ?? 'Nations Cup';
+    case 'silver': return SILVER.name;
+    case 'games': return GAMES[conf ?? 'CEV']?.name ?? 'Games';
+    case 'continental': return CONTINENTAL[conf ?? 'CEV'].name;
+  }
+}
+
+/** Confederations that play in a confederation's events: the Pan American ones take in South America. */
+function eventConfederations(kind: TournamentKind, conf: Confederation): Confederation[] {
+  return conf === 'NORCECA' && (kind === 'golden' || kind === 'games') ? ['NORCECA', 'CSV'] : [conf];
+}
+
 /** The fields. */
 const WORLDS_SIZE = 32;
 const OLYMPIC_SIZE = 12;
@@ -318,7 +354,7 @@ const QUALIFIER_POOL = 4;
 
 /** How much one result moves the world ranking, by the stage it is played on. */
 const RANKING_K: Readonly<Record<TournamentKind, number>> = {
-  nationsLeague: 10, continental: 14, worlds: 18, olympics: 20, qualifier: 8,
+  nationsLeague: 10, continental: 14, worlds: 18, olympics: 20, qualifier: 8, golden: 6, silver: 4, games: 8,
   // A friendly is for the practice: the ranking doesn't count it.
   friendly: 0,
 };
@@ -360,6 +396,7 @@ export function championsTitle(t: Pick<Tournament, 'kind' | 'confederation'>): s
   if (t.kind === 'olympics') return 'Olympic champions';
   if (t.kind === 'nationsLeague') return 'Nations Cup winners';
   if (t.kind === 'friendly') return 'winners';
+  if (t.kind === 'golden' || t.kind === 'silver' || t.kind === 'games') return `${tournamentName(t.kind, t.confederation)} winners`;
   return CONTINENTAL[t.confederation ?? 'CEV'].champions;
 }
 
@@ -389,10 +426,7 @@ function competitionFor(world: World, kind: TournamentKind, conf: Confederation 
   const key = `intl:${youth !== undefined ? `u${youth}:` : ''}${kind}${conf !== null ? `:${conf}` : ''}`;
   const found = world.competitions.find((c) => c.key === key);
   if (found !== undefined) return found;
-  const senior = kind === 'worlds' ? 'World Championship' : kind === 'olympics' ? 'Summer Games'
-    : kind === 'friendly' ? 'International friendly'
-    : kind === 'nationsLeague' ? 'Nations Cup'
-      : kind === 'qualifier' ? `${CONTINENTAL[conf ?? 'CEV'].name} Qualifiers` : CONTINENTAL[conf ?? 'CEV'].name;
+  const senior = tournamentName(kind, conf);
   const name = youth !== undefined ? `U${youth} ${senior}` : senior;
   const comp: Competition = {
     id: world.competitions.length,
@@ -406,7 +440,8 @@ function competitionFor(world: World, kind: TournamentKind, conf: Confederation 
     table: [],
     fixtureIds: [],
     reputation: youth !== undefined ? (kind === 'worlds' ? 4500 : 3500)
-      : kind === 'olympics' ? 10000 : kind === 'worlds' ? 9500 : kind === 'qualifier' ? 5000 : kind === 'friendly' ? 3000 : 8000,
+      : kind === 'olympics' ? 10000 : kind === 'worlds' ? 9500 : kind === 'qualifier' ? 5000 : kind === 'friendly' ? 3000
+        : kind === 'golden' ? 5500 : kind === 'silver' ? 4000 : kind === 'games' ? 6500 : 8000,
     promotionSlots: 0,
     relegationSlots: 0,
     hasPlayoffs: false,
@@ -823,9 +858,57 @@ export function planInternationals(world: World): void {
   // Next June's Nations League — its finals in the summer after this season.
   const vnl = when('nationsLeague', null, year + 1);
   if (vnl !== null) drawField(world, 'nationsLeague', null, nationsLeagueField(world, ranked), -1, year + 1, vnl);
+  // The second tier and the Games: for the nations free on their dates.
+  if (calendarOf(world).fivb) planSecondTier(world, ranked, rng, year);
   // The U21s and U19s: their summer's championships, between the Nations League and the majors.
   planYouthTournaments(world, year, rng);
   ensureVacancies(world, ranked, rng);
+}
+
+/**
+ * The summer's second-tier events and the Games, each on its dates in this season: next June's
+ * European Golden and Silver Leagues, Asian Nations Cup and Pan American Cup, for the nations not
+ * in the Nations League; and the Games of the year, for the nations not at a tournament on their
+ * days. The Golden League takes the last Silver League's winners; the rest come by world ranking.
+ */
+function planSecondTier(world: World, ranked: number[], rng: Rng, year: number): void {
+  const I = internationals(world);
+  const seasonStart = world.season * DAYS_PER_SEASON;
+  const busy = (n: number, w: TournamentWindow): boolean => I.tournaments.some((t) =>
+    t.youth === undefined && t.kind !== 'friendly' && t.teams.includes(n) &&
+    t.startDay <= w.end && Math.max(t.startDay, ...t.knockoutDays) >= w.start);
+  const draw = (kind: 'golden' | 'silver' | 'games', conf: Confederation, size: number, eventYear: number, entered: Set<number>): void => {
+    if (I.tournaments.some((t) => t.kind === kind && t.confederation === conf && t.year === eventYear && t.youth === undefined)) return;
+    const w = plannedEventDays(world, kind, conf, eventYear);
+    if (w.start < seasonStart || w.start >= seasonStart + DAYS_PER_SEASON || world.day > w.callUp) return;
+    const confs = eventConfederations(kind, conf);
+    const pool = ranked.filter((n) => confs.includes(NATIONS[n].confederation) && !entered.has(n) && !busy(n, w));
+    const f = new Field(pool);
+    if (kind === 'golden' && conf === 'CEV') {
+      const silver = editionOf(world, 'silver', 'CEV', eventYear - 1);
+      if (silver !== undefined) f.add(silver.podium[0], `${SILVER.name} ${eventYear - 1} winners`);
+    }
+    if (kind === 'games') {
+      const host = pickHost(rng, pool);
+      f.add(host, 'Hosts');
+    }
+    f.fill(pool, size);
+    if (f.entries.length < 4) return;
+    for (const [n] of f.entries) entered.add(n);
+    const host = kind === 'games' ? f.entries.find(([, why]) => why === 'Hosts')?.[0] ?? -1 : pickHost(rng, f.seeded());
+    drawField(world, kind, conf, f, host, eventYear, w);
+  };
+  for (const conf of CONFEDERATIONS) {
+    const tier = SECOND_TIER[conf];
+    if (tier !== undefined) {
+      const entered = new Set<number>();
+      draw('golden', conf, tier.size, year + 1, entered);
+      if (conf === 'CEV') draw('silver', conf, SILVER.size, year + 1, entered);
+    }
+    const games = GAMES[conf];
+    if (games === undefined) continue;
+    for (const y of [year, year + 1]) if (gamesYear(conf, y)) draw('games', conf, games.size, y, new Set());
+  }
 }
 
 /** Draw a tournament from its field — seeded by ranking, each nation's route in kept — and tell the manager how his nation fared. */
@@ -945,6 +1028,10 @@ export function internationalCalendar(world: World, home: Confederation, seasons
       add('qualifier', home, `${CONTINENTAL[home].name} ${year + 1} Qualifiers`, year + 1, year);
     }
     add('nationsLeague', null, `Nations Cup ${year + 1}`, year + 1);
+    // The home confederation's second tier and Games (the Pan American ones for South America too).
+    const own: Confederation = home === 'CSV' ? 'NORCECA' : home;
+    if (SECOND_TIER[own] !== undefined) add('golden', own, `${tournamentName('golden', own)} ${year + 1}`, year + 1);
+    if (GAMES[own] !== undefined && gamesYear(own, year)) add('games', own, `${tournamentName('games', own)} ${year}`, year);
   }
   return out.filter((e) => e.endDay >= world.day).sort((a, b) => a.startDay - b.startDay);
 }

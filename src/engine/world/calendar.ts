@@ -269,7 +269,41 @@ function qualifierDates(women: boolean): EventDates {
   return women ? { start: [8, 4], end: [8, 15] } : { start: [8, 11], end: [8, 22] };
 }
 
-export type IntlKind = 'nationsLeague' | 'continental' | 'worlds' | 'olympics' | 'qualifier';
+/**
+ * The second tier, every summer, for the nations outside the Nations League: the European Golden
+ * and Silver Leagues (May and June), the Asian Nations Cup and the Pan American Cup (June).
+ */
+function secondTierDates(kind: 'golden' | 'silver', conf: Confederation | null, women: boolean): EventDates {
+  const w = women ? -7 : 0;
+  const at = (m: number, d: number): MonthDay => monthDayOf(seasonDay(m, d) + w);
+  if (conf === 'AVC') return { start: at(6, 14), end: at(6, 21) };
+  if (conf === 'NORCECA') return { start: at(6, 20), end: at(6, 28) };
+  return kind === 'silver' ? { start: at(5, 31), end: at(6, 14) } : { start: at(5, 30), end: at(6, 21) };
+}
+
+/**
+ * The multi-sport Games, every four years: the Asian Games in the even year between Olympics
+ * (Aichi-Nagoya, 19 September to 4 October 2026), the European, Pan American and African Games in
+ * the year before an Olympics (Istanbul in June 2027, Lima in July and August, Africa in August).
+ */
+function gamesDates(conf: Confederation | null, women: boolean): EventDates {
+  const w = women ? -3 : 0;
+  const at = (m: number, d: number): MonthDay => monthDayOf(seasonDay(m, d) + w);
+  switch (conf) {
+    case 'AVC': return { start: at(9, 20), end: at(10, 3) };
+    case 'CEV': return { start: at(6, 22), end: at(7, 3) };
+    case 'CAVB': return { start: at(8, 14), end: at(8, 25) };
+    default: return { start: at(7, 24), end: at(8, 7) };
+  }
+}
+
+/** The year the Games of a confederation are held in: the Asian Games two after an Olympics, the rest the year before one. */
+export function gamesYear(conf: Confederation, year: number): boolean {
+  if (conf === 'CSV') return false;
+  return year % 4 === (conf === 'AVC' ? 2 : 3);
+}
+
+export type IntlKind = 'nationsLeague' | 'continental' | 'worlds' | 'olympics' | 'qualifier' | 'golden' | 'silver' | 'games';
 
 /** The dates of a national teams' tournament of a year, the women's or the men's. */
 export function intlEventDates(kind: IntlKind, conf: Confederation | null, year: number, women: boolean): EventDates {
@@ -279,6 +313,9 @@ export function intlEventDates(kind: IntlKind, conf: Confederation | null, year:
     case 'olympics': return olympicDates(year, women);
     case 'continental': return CONTINENTAL_DATES[conf ?? 'CEV'][women ? 'women' : 'men'];
     case 'qualifier': return qualifierDates(women);
+    case 'golden':
+    case 'silver': return secondTierDates(kind, conf, women);
+    case 'games': return gamesDates(conf, women);
   }
 }
 
