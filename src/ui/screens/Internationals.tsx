@@ -367,6 +367,7 @@ function PoolsCard({ t, home }: { t: Tournament; home: number }): JSX.Element {
       <div className="intl-pool-grid">
         {t.pools.map((pool) => (
           <table key={pool.name} className="data-table intl-pool">
+            <colgroup><col className="c-pos" /><col /><col className="c-n" /><col className="c-n" /><col className="c-sets" /><col className="c-pts" /></colgroup>
             <thead><tr><th colSpan={2}>{pool.name}</th><th className="num">P</th><th className="num">W</th><th className="num">Sets</th><th className="num">Pts</th></tr></thead>
             <tbody>
               {poolTable(t, pool).map((r, i) => (

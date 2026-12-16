@@ -4204,3 +4204,39 @@ html.short-window .vm-shell .intl-side > :is(.intl-list, .intl-honours).paged { 
 .vm-shell .calendar-workspace .cal-side > * {
   flex-shrink: 0;
 }
+
+/* International pools: each table keeps to its own column, long nation names trimmed. */
+.vm-shell .intl-pool-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
+  align-items: start;
+}
+.vm-shell .intl-pool {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.vm-shell .intl-pool th, .vm-shell .intl-pool td {
+  padding-inline: 4px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vm-shell .intl-pool col.c-pos { width: 24px; }
+.vm-shell .intl-pool col.c-n { width: 28px; }
+.vm-shell .intl-pool col.c-sets { width: 46px; }
+.vm-shell .intl-pool col.c-pts { width: 34px; }
+.vm-shell .intl-pool .intl-nation {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Match day: when the teams and the controls can't share one line, the controls take a line of their own. */
+.vm-shell .md-setup { container-type: inline-size; container-name: md-setup; }
+@container md-setup (max-width: 1650px) {
+  .md-banner { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) !important; row-gap: 10px; }
+  .md-banner .md-banner-mid { max-width: 320px; }
+  .md-banner .md-banner-side { grid-column: 1 / -1; justify-content: center; border-left: 0 !important; padding-left: 0 !important; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+}
