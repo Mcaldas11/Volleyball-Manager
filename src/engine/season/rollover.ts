@@ -24,7 +24,7 @@ import { summerChemistry } from '../world/chemistry.ts';
 import { summerNationalChemistry } from '../world/nationalChemistry.ts';
 import { fansTrophy } from '../world/supporters.ts';
 import { newsChampions, newsExtension, newsSignings } from '../world/news.ts';
-import { competitionReviewsDay } from '../world/competitionReview.ts';
+import { competitionReviewsDay, withCompetitionLines } from '../world/competitionReview.ts';
 import { seasonAwards } from '../world/accolades.ts';
 import { holdAwardsCeremony } from '../world/awardsCeremony.ts';
 import { noteLegacySeason } from '../world/legacy.ts';
@@ -76,7 +76,7 @@ export interface RolloverReport {
 
 export function endSeason(world: World, ctx: SeasonContext): RolloverReport {
   // Any competition of the manager's not reviewed yet gets its review before the season is wiped.
-  competitionReviewsDay(world, true);
+  withCompetitionLines(world, () => competitionReviewsDay(world, true));
   // Pairs split up are forgotten; the rest lose a little over the break.
   summerChemistry(world);
   // A national side's pairs hardly fade: they meet again next summer.
@@ -116,9 +116,11 @@ export function endSeason(world: World, ctx: SeasonContext): RolloverReport {
   // The season's individual awards — the leagues' and the world's — while
   // everyone is still where he played it.
   recordSeasonAwards(world, ctx, record);
-  const nights = seasonAwards(world, record, seasonAwardLines(world, record));
-  // The manager's league and club hold their awards night, for the ceremony.
-  holdAwardsCeremony(world, nights);
+  withCompetitionLines(world, () => {
+    const nights = seasonAwards(world, record, seasonAwardLines(world, record));
+    // The manager's league and club hold their awards night, for the ceremony.
+    holdAwardsCeremony(world, nights);
+  });
   // The user's season review reads the tables and books before they are settled.
   const review = beginSeasonReview(world, ctx);
   // Next season's continental places and super cups go on this season's results.
@@ -505,6 +507,14 @@ function runTransferWindow(world: World): number {
   // richest would take the players who start elsewhere to sit on their bench.
   const shoppers = [...world.clubs].sort((a, b) => b.reputation - a.reputation);
   const available = new Set(freeAgents);
+  // Everyone free, by position, best first — sorted once, not for every club's every need.
+  const byPosition = new Map<number, number[]>();
+  for (const p of available) {
+    const list = byPosition.get(store.position[p]);
+    if (list === undefined) byPosition.set(store.position[p], [p]);
+    else list.push(p);
+  }
+  for (const list of byPosition.values()) list.sort((a, b) => store.currentAbility[b] - store.currentAbility[a]);
 
   for (const [pass, club] of [...shoppers.map((c) => [0, c] as const), ...shoppers.map((c) => [1, c] as const)]) {
     let wageRoom = club.finances.wageBudget - wageBill(world, club);
@@ -518,13 +528,10 @@ function runTransferWindow(world: World): number {
       let need = target - have;
       if (need <= 0) continue;
 
-      const candidates = [...available]
-        .filter((p) => store.position[p] === posKey && store.wage[p] <= wageRoom &&
-          (club.under21Of === undefined || under21Next(p)))
-        .sort((a, b) => store.currentAbility[b] - store.currentAbility[a]);
-
-      for (const p of candidates) {
+      const room = wageRoom;
+      for (const p of byPosition.get(posKey) ?? []) {
         if (need <= 0 || club.players.length >= MAX_SQUAD) break;
+        if (!available.has(p) || store.wage[p] > room || (club.under21Of !== undefined && !under21Next(p))) continue;
         // A player will not drop far below their level for no reason.
         const playerLevel = store.currentAbility[p] / 2000;
         const clubLevel = club.reputation / 10000;

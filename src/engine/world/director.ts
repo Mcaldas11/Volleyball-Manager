@@ -35,8 +35,20 @@ export interface DirectorTask {
 }
 
 /** The club's Director of Football, if it has one. */
+/** The director last found at each club: checked, not searched for, while he is still there. */
+const directorSeen = new WeakMap<World, Map<number, Staff>>();
+
 export function directorOf(world: World, club: Club): Staff | undefined {
-  return world.staff.find((s) => s.clubId === club.id && s.role === StaffRole.DirectorOfFootball && s.retired !== true);
+  const isDirector = (s: Staff): boolean => s.clubId === club.id && s.role === StaffRole.DirectorOfFootball && s.retired !== true;
+  let seen = directorSeen.get(world);
+  const last = seen?.get(club.id);
+  if (last !== undefined && isDirector(last)) return last;
+  const found = world.staff.find(isDirector);
+  if (found !== undefined) {
+    if (seen === undefined) directorSeen.set(world, (seen = new Map()));
+    seen.set(club.id, found);
+  }
+  return found;
 }
 
 /** His skill at a deal, 0-1. */

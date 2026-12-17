@@ -59,6 +59,7 @@ function DeadlineLive(): JSX.Element {
   const world = g.world!;
   const store = world.players;
   const plan = g.deadlineToday()!;
+  const director = g.director();
   const [minute, setMinute] = useState(() => clocks.get(plan.day) ?? DEADLINE_OPENS);
   const [speed, setSpeed] = useState(80);
   const [dialog, setDialog] = useState<number | null>(null);
@@ -166,7 +167,7 @@ function DeadlineLive(): JSX.Element {
                   <span className="dl-row-main"><b className="player-link" onClick={() => g.select(p)}>{store.shortName(p)}</b>
                     <small>{store.clubId[p] >= 0 ? `${world.clubs[store.clubId[p]]?.shortName} · ${money(store.value[p])}` : 'free agent'}</small></span>
                   <button className="sm primary" disabled={shut && store.clubId[p] >= 0} onClick={() => g.startNegotiation(p)}>Bid</button>
-                  <button className="sm" disabled={g.director() === undefined || shut} onClick={() => setDialog(p)} title="Let the Director of Football do it">Director</button>
+                  <button className="sm" disabled={director === undefined || shut} onClick={() => setDialog(p)} title="Let the Director of Football do it">Director</button>
                 </div>
               ))}
             </div>

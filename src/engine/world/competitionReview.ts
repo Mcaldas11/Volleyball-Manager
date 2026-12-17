@@ -197,7 +197,37 @@ export function regularsOf(lines: Array<[number, CompetitionRecord]>): Array<[nu
 }
 
 /** Every player's line in this competition this season. */
+/** Every competition's lines of the season in one pass, while a batch of reviews runs on books that do not change. */
+let linesIndex: { world: World; season: number; byComp: Map<number, Array<[number, CompetitionRecord]>> } | null = null;
+
+/** Run `fn` with every competition's lines read once, not once per competition. */
+export function withCompetitionLines<T>(world: World, fn: () => T): T {
+  const byComp = new Map<number, Array<[number, CompetitionRecord]>>();
+  for (const [p, recs] of world.competitionRecords) {
+    const seen = new Set<number>();
+    for (const r of recs) {
+      // A player's first line in a competition is the one that counts, as in linesOf.
+      if (r.season !== world.season || seen.has(r.competitionId)) continue;
+      seen.add(r.competitionId);
+      if (r.apps <= 0) continue;
+      const list = byComp.get(r.competitionId);
+      if (list === undefined) byComp.set(r.competitionId, [[p, r]]);
+      else list.push([p, r]);
+    }
+  }
+  const was = linesIndex;
+  linesIndex = { world, season: world.season, byComp };
+  try {
+    return fn();
+  } finally {
+    linesIndex = was;
+  }
+}
+
 export function linesOf(world: World, comp: Competition): Array<[number, CompetitionRecord]> {
+  if (linesIndex !== null && linesIndex.world === world && linesIndex.season === world.season) {
+    return [...(linesIndex.byComp.get(comp.id) ?? [])];
+  }
   const out: Array<[number, CompetitionRecord]> = [];
   for (const [p, recs] of world.competitionRecords) {
     const line = recs.find((r) => r.season === world.season && r.competitionId === comp.id);

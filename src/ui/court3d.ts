@@ -622,7 +622,11 @@ export class Court3D {
     if (this.compiled !== 'yes') {
       if (this.compiled === 'no') {
         this.compiled = 'pending';
-        const done = (): void => { this.compiled = 'yes'; };
+        const done = (): void => {
+          this.compiled = 'yes';
+          // Closed while the shaders were still compiling: let go of it now they are done.
+          if (this.disposeWhenCompiled) this.dispose();
+        };
         try {
           this.renderer.compileAsync(this.scene, this.camera).then(done, done);
         } catch {
@@ -698,7 +702,15 @@ export class Court3D {
     return { X: ((this.tmp.x + 1) / 2) * this.width, Y: ((1 - this.tmp.y) / 2) * this.height, s: focal / d };
   }
 
+  /** Closed mid-compile: three's poll would read the freed programs, so the freeing waits for it. */
+  private disposeWhenCompiled = false;
+
   dispose(): void {
+    if (this.compiled === 'pending') {
+      this.disposeWhenCompiled = true;
+      return;
+    }
+    this.disposeWhenCompiled = false;
     for (const f of this.figures.values()) f.dispose();
     this.referee.dispose();
     this.official?.dispose();

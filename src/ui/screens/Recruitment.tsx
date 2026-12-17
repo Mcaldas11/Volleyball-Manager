@@ -71,6 +71,7 @@ export function ShortlistScreen(): JSX.Element {
   const world = g.world!;
   const store = world.players;
   const list = g.shortlist();
+  const director = g.director();
   const [dialog, setDialog] = useState<number | null>(null);
   return (
     <>
@@ -108,7 +109,7 @@ export function ShortlistScreen(): JSX.Element {
                           : (
                             <>
                               <button className="sm primary" onClick={() => g.startNegotiation(p)}>{club === undefined ? 'Offer contract' : 'Make offer'}</button>
-                              <button className="sm" disabled={g.director() === undefined} title={g.director() === undefined ? 'Hire a Director of Football first' : 'Let the Director of Football do the deal'} onClick={() => setDialog(p)}>Director</button>
+                              <button className="sm" disabled={director === undefined} title={director === undefined ? 'Hire a Director of Football first' : 'Let the Director of Football do the deal'} onClick={() => setDialog(p)}>Director</button>
                             </>
                           )}
                         <button className="sm ghost" title="Off the shortlist" onClick={() => g.toggleShortlist(p)}><Icon name="close" size={12} /></button>
