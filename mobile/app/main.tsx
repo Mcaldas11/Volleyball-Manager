@@ -8,6 +8,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../src/ui/App.tsx';
 import '../src/ui/styles.css';
+// The computer version's look, as its own entry (src/ui/main.tsx) loads it: without these the game is unstyled.
+import '../src/ui/redesign.css';
+import '../src/ui/redesign-fit.css';
+import '../src/ui/coachBackground.css';
 import './phone.css';
 import { startLanguage } from '../src/ui/language.ts';
 import { applyPreferences, loadPreferences } from '../src/ui/preferences.ts';
