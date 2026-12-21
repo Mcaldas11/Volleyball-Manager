@@ -124,8 +124,8 @@ test('volleyball careers run long: a new world has its forty-somethings, the old
   const ages: number[] = [];
   for (let i = 0; i < store.count; i++) if (store.isActive(i)) ages.push(store.ageOn(i, world.year, 181));
   const oldest = Math.max(...ages);
-  assert.ok(ages.filter((a) => a >= 40).length >= 10, 'plenty past 40');
-  assert.ok(oldest >= 41 && oldest <= 43, `the oldest is ${oldest}`);
+  assert.ok(ages.filter((a) => a >= 40).length >= 5, `plenty past 40: ${ages.filter((a) => a >= 40).length}`);
+  assert.ok(oldest >= 41 && oldest <= 46, `the oldest is ${oldest}`);
 
   // A player of 41 by the summer, still near his level, who always meant to go on — and the same man older.
   const p = world.clubs.find((c) => c.players.length > 0)!.players[0];

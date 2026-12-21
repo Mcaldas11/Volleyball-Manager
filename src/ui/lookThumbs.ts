@@ -56,6 +56,8 @@ function stageOf(): Stage | null {
   if (stage !== undefined) return stage;
   try {
     const renderer = new WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+    // Not waiting on the driver's compile log: it stalls the page a third of a second at each new view.
+    renderer.debug.checkShaderErrors = false;
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = NeutralToneMapping;

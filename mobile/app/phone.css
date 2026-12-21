@@ -167,7 +167,8 @@ html.phone .lv-points { font-size: 30px; }
 html.phone .lv-col { overflow-y: auto; }
 html.phone .lv-col > * { flex: none; }
 /* Every button the coach has, in one row that slides sideways rather than running off the screen. */
-html.phone .lv-coachbar { gap: 6px; padding: 5px 8px; overflow-x: auto; scrollbar-width: none; }
+/* Its menus (Shout, Challenge, Skip) open upwards: a bar that scrolls sideways would cut them off. */
+html.phone .lv-coachbar { gap: 6px; padding: 5px 8px; overflow: visible; }
 html.phone .lv-coachbar::-webkit-scrollbar { display: none; }
 html.phone .lv-coachbar > * { flex: none; }
 html.phone .lv-coach-label { display: none; }

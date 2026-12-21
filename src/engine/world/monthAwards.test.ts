@@ -43,7 +43,8 @@ test("a match's best point is a spike, a block or an ace, kept whole to be shown
     assert.ok(['spike', 'block', 'ace'].includes(point.what));
     const last = point.contacts[point.contacts.length - 1];
     const ends = { spike: 'kill', block: 'blocked', ace: 'ace' } as Record<string, string>;
-    assert.equal(last.kind, ends[point.what]);
+    // (An ace is one too when the passer only gets a hand to it.)
+    assert.ok(last.kind === ends[point.what] || (point.what === 'ace' && last.kind === 'receptionError'), last.kind);
     // Whose it was, on the side that won it, standing on the court as it was.
     assert.equal(point.starTeam, point.winner);
     const onCourt = [...point.homeCourt, ...point.awayCourt, point.homeLibero, point.awayLibero];

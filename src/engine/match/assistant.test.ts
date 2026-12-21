@@ -127,7 +127,8 @@ test('the other bench counters what it sees: a better coach sooner, the same cha
 });
 
 test('calibration: the counters the other bench uses cost the side they are aimed at, over many matches', () => {
-  const seeds = Array.from({ length: 24 }, (_, i) => 500 + i);
+  // Enough of them that one match's luck doesn't decide it.
+  const seeds = Array.from({ length: 120 }, (_, i) => 500 + i);
   const middleKill = (rs: MatchResult[]): number => {
     const s = rs.reduce((acc, r) => mergeStats(acc, playStats(r.log!, 0)), emptyStats());
     return s.attacks.middle.kills / Math.max(1, s.attacks.middle.att);

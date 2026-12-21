@@ -5408,6 +5408,8 @@ tr.me.zone-up td:first-child, tr.me.zone-po td:first-child { box-shadow: inset 4
   padding: 9px 10px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--gold);
 }
+/* A list of thousands (every club) lays out only what shows. */
+.dd-option { content-visibility: auto; contain-intrinsic-block-size: auto 32px; }
 .dd-option {
   display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: 100%; padding: 7px 10px;
   background: transparent; border: none; border-radius: 6px; color: var(--text); font-size: 13px; text-align: left;

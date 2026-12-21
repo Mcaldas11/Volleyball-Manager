@@ -10,6 +10,8 @@
  * public build.
  */
 
+import { extraLeagues } from './extraLeagues.ts';
+import { addWikiPlayers } from './wikiPlayers.ts';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RealClub, RealCoach, RealDb, RealNationalCoach, RealInternational, RealLeague, RealPlayer, RealPosition } from '../../src/data/real/realDb.ts';
@@ -1085,8 +1087,15 @@ async function fetchLnvWomen(): Promise<RealLeague> {
 /** A league zerozero follows this season: its edition, the country and the division. */
 interface ZzLeague { nation: string; tier: number; name: string; edition: string }
 
-/** Top flights only zerozero has for 2026/27 (the men's; it follows no women's league abroad). */
+/** The women's leagues zerozero has squads for. */
+const ZZ_LEAGUES_WOMEN: ZzLeague[] = [
+  { nation: 'BRA', tier: 1, name: 'Superliga', edition: '/edicao/superliga-brasileira-feminina-voleibol-2026-27/226812' },
+  { nation: 'ITA', tier: 1, name: 'Serie A1', edition: '/edicao/serie-a1-femminile-voleibol-fase-regular-2026-27/226194' },
+];
+
+/** Top flights only zerozero has for 2026/27, the men's. */
 const ZZ_LEAGUES: ZzLeague[] = [
+  { nation: 'BRA', tier: 1, name: 'Superliga', edition: '/edicao/superliga-brasileira-voleibol-2026-27/226811' },
   { nation: 'BEL', tier: 1, name: 'Lotto Volley League', edition: '/edicao/lotto-volley-league-fase-regular-2026-27/226976' },
   { nation: 'FRA', tier: 1, name: 'Marmara SpikeLigue', edition: '/edicao/liga-francesa-voleibol-2026-27/226978' },
   { nation: 'CZE', tier: 1, name: 'Extraliga', edition: '/edicao/liga-checa-voleibol-fase-regular-2026-27/227521' },
@@ -1147,11 +1156,17 @@ async function fetchZeroZeroLeague(def: ZzLeague): Promise<RealLeague> {
   const base = 'https://www.zerozero.pt';
   let edition = await getPage(base + def.edition);
   // The copy kept may be another page (zerozero's general list): asked again, the edition's own.
-  if (!/Voleibol|Volley|League|Liga/i.test(/<title>([^<]*)/.exec(edition)?.[1] ?? '')) edition = await getPage(base + def.edition, { fresh: true });
+  const editionWords = def.edition.split('/')[2].split('-').filter((w) => w.length >= 5);
+  const isEdition = (html: string): boolean => {
+    const title = nameKey(decode(/<title>([^<]*)/.exec(html)?.[1] ?? ''));
+    return editionWords.filter((w) => title.includes(w)).length >= Math.min(2, editionWords.length);
+  };
+  for (let i = 0; i < 6 && !isEdition(edition); i++) edition = await getPage(base + def.edition, { fresh: true });
+  if (!isEdition(edition)) throw new Error(`zerozero gave another edition's page for ${def.nation} ${def.name}`);
   const season = Math.max(0, ...[...edition.matchAll(/epoca_id=(\d+)/g)].map((m) => Number(m[1])));
   // The table as it stands: the edition page asked afresh, its rows "position | team | points | played".
   const today = FRESH_TABLES ? await getPage(base + def.edition, { fresh: true }) : edition;
-  const table = zzTable(/Voleibol|Volley|League|Liga/i.test(/<title>([^<]*)/.exec(today)?.[1] ?? '') ? today : edition);
+  const table = zzTable(isEdition(today) ? today : edition);
   // The teams in the edition's table, in its order (the site's menus add football clubs: their pages say so).
   const teams = [...new Set([...edition.matchAll(/href="(\/equipa\/[^"/]+\/\d+)[^"]*"/g)].map((m) => m[1]))];
   const clubs: RealClub[] = [];
@@ -1161,14 +1176,17 @@ async function fetchZeroZeroLeague(def: ZzLeague): Promise<RealLeague> {
     let title = decode(/<title>([^<]*)/.exec(page)?.[1] ?? '');
     // zerozero now and then answers with another team's page: asked again, it gives the right one.
     // (A page that is not about the team in its own address; the menus' football clubs are, and are left out below.)
-    const slugWords = team.split('/')[2].split('-').filter((w) => w.length >= 4);
-    const titleKey = nameKey(title);
-    if (!/\(Voleibol\)/.test(title) && !slugWords.some((w) => titleKey.includes(w))) {
+    const slugWords = team.split('/')[2].split('-').filter((w) => w.length >= 4 && !/^(volei|voleibol|volley|volleyball|clube)$/.test(w));
+    let titleKey = nameKey(title);
+    for (let i = 0; i < 4 && slugWords.length > 0 && !slugWords.some((w) => titleKey.includes(w)); i++) {
       page = await getPage(url, { fresh: true });
       title = decode(/<title>([^<]*)/.exec(page)?.[1] ?? '');
+      titleKey = nameKey(title);
     }
-    if (!/\(Voleibol\)/.test(title)) continue;
-    const name = title.replace(/\s*\(Voleibol\)[\s\S]*$/, '').trim();
+    // The women's teams say so: "Volley Conegliano (Voleibol Feminino)".
+    if (!/\(Voleibol( Feminino)?\)/.test(title)) continue;
+    const name = title.replace(/\s*\(Voleibol( Feminino)?\)[\s\S]*$/, '').trim();
+    if (clubs.some((c) => c.name === name)) continue;
     const logoSrc = /(\/\/?img\/logos\/equipas\/\d+_[^"')\s]+)/.exec(page)?.[1];
     const logo = logoSrc !== undefined
       ? await getImage(`${base}/${logoSrc.replace(/^\/+/, '')}`, `${def.nation}-${name}`)
@@ -1678,6 +1696,29 @@ function dedupeYouth(leagues: RealLeague[]): void {
   }
 }
 
+/**
+ * A division two sources gave (Wikipedia its clubs, zerozero its squads): the one with the squads
+ * stays, with what the other knows of each club (its city, its arena, its badge).
+ */
+function joinDoubled(leagues: RealLeague[]): void {
+  for (const l of [...leagues]) {
+    const twin = leagues.find((x) => x !== l && x.nation === l.nation && x.tier === l.tier);
+    if (twin === undefined || !leagues.includes(l)) continue;
+    const count = (x: RealLeague): number => x.clubs.reduce((s, c) => s + c.players.length, 0);
+    const [keep, drop] = count(l) >= count(twin) ? [l, twin] : [twin, l];
+    for (const c of keep.clubs) {
+      const mine = clubTokens(c.name);
+      const same = drop.clubs.filter((d) => [...clubTokens(d.name)].some((t) => mine.has(t)));
+      if (same.length !== 1) continue;
+      c.city ??= same[0].city;
+      c.arena ??= same[0].arena;
+      c.logo ??= same[0].logo;
+    }
+    leagues.splice(leagues.indexOf(drop), 1);
+    log(`  ${keep.nation} ${keep.name}: the squads from ${keep.source}, the clubs' towns from ${drop.source}`);
+  }
+}
+
 async function main(): Promise<void> {
   const only = process.argv.slice(2).filter((s) => !s.startsWith('--')).map((s) => s.toUpperCase());
   const want = (code: string): boolean => only.length === 0 || only.includes(code);
@@ -1755,7 +1796,7 @@ async function main(): Promise<void> {
     });
   }
   // The countries only zerozero follows: one job, the site asked once a second.
-  const zz = WOMEN ? [] : ZZ_LEAGUES.filter((d) => want(d.nation));
+  const zz = (WOMEN ? ZZ_LEAGUES_WOMEN : ZZ_LEAGUES).filter((d) => want(d.nation));
   if (zz.length > 0) {
     jobs.push(async () => {
       const out: RealLeague[] = [];
@@ -1777,6 +1818,17 @@ async function main(): Promise<void> {
       log(`FAILED: ${(r.reason as Error).message}`);
     }
   }
+  joinDoubled(leagues);
+  // The leagues with no site of their own to read, then the players of clubs still without a squad.
+  for (const l of extraLeagues(WOMEN, shortNameOf)) {
+    if (!want(l.nation)) continue;
+    // The United States' two women's leagues: the stronger first, the other a division of its own.
+    if (l.nation === 'USA') for (const other of leagues) if (other.nation === 'USA' && other.tier === 1) other.tier = 2;
+    if (!leagues.some((x) => x.nation === l.nation && x.tier === l.tier)) leagues.push(l);
+  }
+  await addWikiPlayers(leagues, WOMEN, log);
+  // A season article whose table puts the seats where another puts the town: "2,100" is no town.
+  for (const l of leagues) for (const c of l.clubs) if (/^[\d.,\s]+$/.test(c.city ?? '')) c.city = null;
   // Sources that give no nationality: the flags on Wikipedia's season articles.
   await fillNationsFromFlags(leagues.filter((l) => want(l.nation)), WOMEN, log);
   // Old codes some portals still use (Romania's ROM): the one the game knows.

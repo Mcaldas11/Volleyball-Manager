@@ -56,6 +56,10 @@ const BASE_BANKS: Readonly<Record<string, NameBank>> = {
     first: ['Adis', 'Mert', 'Efe', 'Burutay', 'Yiğit', 'Emre', 'Berkay', 'Arslan', 'Doğukan', 'Murat', 'Kerem', 'Onur', 'Baturalp', 'Selim', 'Serkan', 'Volkan', 'Hakan', 'Tolga', 'Alper', 'Cem', 'Gökhan', 'İlker', 'Kaan', 'Ozan', 'Umut', 'Tarık'],
     last: ['Yılmaz', 'Kaya', 'Demir', 'Çelik', 'Şahin', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özkan', 'Şimşek', 'Polat', 'Korkmaz', 'Erdoğan', 'Güneş', 'Aktaş', 'Bulut'],
   },
+  azeri: {
+    first: ['Elnur', 'Rashad', 'Orkhan', 'Vusal', 'Farid', 'Tural', 'Emin', 'Kamran', 'Ramil', 'Anar', 'Samir', 'Elvin', 'Nijat', 'Ruslan', 'Murad', 'Ilkin', 'Rufat', 'Togrul', 'Javid', 'Zaur', 'Eldar', 'Araz', 'Huseyn', 'Mahir', 'Parviz', 'Seymur'],
+    last: ['Mammadov', 'Aliyev', 'Hasanov', 'Huseynov', 'Guliyev', 'Hajiyev', 'Rasulov', 'Suleymanov', 'Musayev', 'Abbasov', 'Babayev', 'Valiyev', 'Orujov', 'Ismayilov', 'Jafarov', 'Ahmadov', 'Agayev', 'Karimov', 'Mustafayev', 'Mirzayev', 'Gasimov', 'Ibrahimov', 'Nabiyev', 'Safarov', 'Taghiyev', 'Yusifov', 'Zeynalov', 'Bayramov', 'Rzayev', 'Novruzov'],
+  },
   russian: {
     first: ['Maxim', 'Egor', 'Dmitry', 'Ivan', 'Viktor', 'Pavel', 'Artem', 'Denis', 'Ilya', 'Roman', 'Aleksey', 'Sergey', 'Yaroslav', 'Kirill', 'Nikita', 'Andrey', 'Vladislav', 'Anton', 'Aleksandr', 'Fyodor', 'Georgy', 'Timofey', 'Konstantin', 'Semyon', 'Valentin', 'Mikhail'],
     last: ['Ivanov', 'Smirnov', 'Kuznetsov', 'Popov', 'Vasiliev', 'Petrov', 'Sokolov', 'Mikhailov', 'Novikov', 'Fedorov', 'Morozov', 'Volkov', 'Alekseev', 'Lebedev', 'Semenov', 'Egorov', 'Pavlov', 'Kozlov', 'Stepanov', 'Nikolaev', 'Orlov', 'Andreev', 'Makarov', 'Nikitin', 'Zakharov', 'Belov'],
@@ -172,6 +176,7 @@ const BASE_WOMEN_FIRST: Readonly<Record<string, readonly string[]>> = {
   bulgarian: ['Maria', 'Elitsa', 'Hristina', 'Mira', 'Gergana', 'Nasya', 'Lora', 'Petya', 'Zhana', 'Desislava', 'Radostina', 'Silvana', 'Viktoria', 'Iveta', 'Dobriana', 'Emiliya', 'Nadezhda', 'Yoana', 'Kristina', 'Elena'],
   ukrainian: ['Olena', 'Yulia', 'Kateryna', 'Anastasiia', 'Diana', 'Tetiana', 'Oksana', 'Iryna', 'Mariia', 'Viktoriia', 'Alina', 'Yana', 'Khrystyna', 'Natalia', 'Daria', 'Sofiia', 'Olha', 'Valeriia', 'Polina', 'Yevheniia'],
   turkish: ['Zehra', 'Ebrar', 'Eda', 'Meliha', 'Hande', 'Melissa', 'Cansu', 'İlkin', 'Derya', 'Aslı', 'Elif', 'Simge', 'Gizem', 'Saliha', 'Kübra', 'Naz', 'Yasemin', 'Ayça', 'Tuğba', 'Buse'],
+  azeri: ['Aynur', 'Gunel', 'Leyla', 'Nigar', 'Aysel', 'Sevinj', 'Narmin', 'Lala', 'Turkan', 'Fidan', 'Ulviyya', 'Konul', 'Sabina', 'Zahra', 'Elnara', 'Gulnar', 'Shabnam', 'Aytaj', 'Khadija', 'Nazrin'],
   russian: ['Ekaterina', 'Irina', 'Natalia', 'Anastasia', 'Tatiana', 'Yulia', 'Ksenia', 'Arina', 'Daria', 'Maria', 'Elena', 'Olga', 'Svetlana', 'Anna', 'Polina', 'Valeria', 'Vera', 'Alexandra', 'Yana', 'Kristina'],
   czech: ['Michaela', 'Kateřina', 'Tereza', 'Barbora', 'Veronika', 'Lucie', 'Eliška', 'Adéla', 'Kristýna', 'Nikola', 'Petra', 'Martina', 'Klára', 'Simona', 'Anna', 'Andrea', 'Monika', 'Hana', 'Pavla', 'Natálie'],
   greek: ['Maria', 'Eleni', 'Aikaterini', 'Georgia', 'Dimitra', 'Sofia', 'Anastasia', 'Vasiliki', 'Ioanna', 'Christina', 'Konstantina', 'Despoina', 'Evangelia', 'Paraskevi', 'Athina', 'Angeliki', 'Kyriaki', 'Panagiota', 'Stavroula', 'Efthymia'],
@@ -216,7 +221,7 @@ export function feminineSurname(group: string, last: string): string {
       if (/ec$/.test(last)) return last.replace(/ec$/, 'cová');
       if (/a$/.test(last)) return last.replace(/a$/, 'ová');
       return `${last}ová`;
-    case 'russian':
+    case 'russian': case 'azeri':
     case 'bulgarian':
     case 'ukrainian':
       if (/(ov|ev|in)$/.test(last)) return `${last}a`;

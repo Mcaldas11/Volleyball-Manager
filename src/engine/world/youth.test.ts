@@ -68,8 +68,10 @@ test('an academy player can go on loan to a smaller club for senior games, and c
   const { world } = managed(83);
   const store = world.players;
   const mine = world.clubs[world.userClubId];
-  const p = mine.youthPlayers.find((q) => store.ageOn(q, world.year, 181) >= ACADEMY_LOAN_AGE && store.injuryDaysLeft[q] === 0)!;
-  assert.ok(p !== undefined, 'a prospect old enough');
+  const ready = mine.youthPlayers.filter((q) => store.ageOn(q, world.year, 181) >= ACADEMY_LOAN_AGE && store.injuryDaysLeft[q] === 0);
+  assert.ok(ready.length > 0, 'a prospect old enough');
+  // Not everyone is good enough for a senior side: one who is, if there is one.
+  const p = ready.find((q) => academyLoanOffers(world, q).length > 0) ?? ready[0];
   assert.equal(academyLoanBlock(world, p), null, 'the summer window is open');
   const offers = academyLoanOffers(world, p);
   assert.ok(offers.length > 0, 'somebody will play him');

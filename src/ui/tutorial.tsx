@@ -356,15 +356,15 @@ export const TUTORIAL: readonly TutorialStep[] = [
   {
     id: 'live', chapter: 'Matchday', title: 'The match',
     target: '.lv-court',
-    body: 'Every rally is played out by the engine: serve, pass, set, attack, block, dig. Beside the court, each player\'s live rating; on the right, the match stats and every player\'s numbers under Players; on the left, the point by point. 3D or 2D, names or ratings, the camera, the buttons on the court.',
+    body: 'Every rally is played out by the engine: serve, pass, set, attack, block, dig. Over the court, each player\'s live rating; on the right, the match stats and every player\'s numbers under Players; on the left, the point by point. View holds the camera, 3D or 2D, names or ratings, and how much is shown over the court.',
     needs: (g) => g.matchday?.stage === 'live',
     backTo: 'to-match',
   },
   {
     id: 'camera', chapter: 'Matchday', title: 'Pick your camera',
     body: 'Broadcast is the main TV camera. Dynamic follows the ball up close; Professional cuts between shots like a TV director; Sky looks straight down; Behind sits behind your end line; Courtside is down by the court. The menu shows in 3D.',
-    todo: 'Choose a different camera (in 3D).',
-    target: ['.lv-camera', '.lv-court-tools'],
+    todo: 'Open View and choose a different camera (in 3D).',
+    target: ['.lv-camera', '.lv-view'],
     needs: (g) => g.matchday?.stage === 'live',
     backTo: 'to-match',
     snapshot: (g) => g.courtCamera,
@@ -404,7 +404,7 @@ export const TUTORIAL: readonly TutorialStep[] = [
   {
     id: 'finish-match', chapter: 'Matchday', title: 'Play it out',
     body: 'Watch at 1×, 1.5× or 2×, or skip to the result. At the set breaks you get the team sheet and another team talk.',
-    todo: 'Finish the match, play it out, or press Skip to result.',
+    todo: 'Finish the match, play it out, or press Skip and choose Skip to result.',
     // A final has its trophy lifted first, and its own Continue to the report.
     target: ['.trophy-banner .primary', '[data-tour="skip-result"]'],
     free: true,

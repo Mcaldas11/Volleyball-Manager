@@ -34,6 +34,8 @@ export interface RealPlayer {
   secondary?: RealPosition | null;
   /** Where he has played, a season at a time: the year the season began, and the club. */
   career?: { year: number; club: string; apps?: number; points?: number }[];
+  /** Plays for his country, by his own page: worth it even where the national squads read do not list him. */
+  capped?: boolean;
   /** Other names he goes by on other sites ("José Neto" for "José N. Pinto"). */
   aka?: string[];
 }

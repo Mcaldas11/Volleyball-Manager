@@ -123,6 +123,12 @@ export function youngHeadroom(age: number): number {
 /** The most clubs a real division is given in the game. */
 const MAX_CLUBS = 16;
 
+/**
+ * Fewer real players than a side on court: a handful whose club is known, not
+ * a roster. The rest are generated at the club's level, starters among them.
+ */
+const PART_ROSTER = 7;
+
 /** The fewest a real roster is filled up to, position by position. */
 const MIN_AT: Record<Position, number> = {
   [Position.Setter]: 2, [Position.Opposite]: 2, [Position.OutsideHitter]: 4, [Position.MiddleBlocker]: 4, [Position.Libero]: 2,
@@ -271,8 +277,8 @@ export class RealWorldPlan {
       const level = realLevel(levelFor(club.reputation));
       const values = rc.players.filter((rp) => rp.first !== '' || rp.last !== '')
         .map((rp) => this.estimate(world, rp, club.nation, level).now);
-      // Short of seven: the generated ones (squad players, or the whole squad where there is no roster).
-      const fill = rc.players.length === 0 ? level : level * 0.8;
+      // Short of seven: the generated ones (squad players, or the club's own level where there is no roster).
+      const fill = rc.players.length < PART_ROSTER ? level : level * 0.8;
       while (values.length < 7) values.push(fill);
       const best = values.sort((a, b) => b - a).slice(0, 7);
       return best.reduce((s, v) => s + v, 0) / best.length;
@@ -335,13 +341,15 @@ export class RealWorldPlan {
   private estimate(world: World, rp: RealPlayer, clubNation: number, level: number): { estimated: number; now: number; young: boolean; age: number; international: boolean } {
     const nation = rp.nation !== null ? (NATION_BY_CODE.get(rp.nation) ?? clubNation) : clubNation;
     const age = rp.birthYear !== null ? Math.max(15, Math.min(45, world.year - rp.birthYear)) : 25;
-    const international = this.isInternational(rp.first, rp.last);
+    const international = rp.capped === true || this.isInternational(rp.first, rp.last);
     const young = world.year - (rp.birthYear ?? 0) <= 20;
     const lift = international ? 1.13 : young ? 1.08 : 1;
     const spread = playerDice(world, rp).gaussianClamped(1, 0.07, 0.8, 1.22);
     let estimated = Math.min(1980, level * lift * spread);
     if (international) {
-      const floor = internationalFloor(nationStrength(nation)) * Math.min(1.08, Math.max(0.94, spread));
+      // (From 34 on he is no longer what he was: 2% less a year.)
+      const past = 1 - Math.min(0.2, Math.max(0, age - 34) * 0.02);
+      const floor = internationalFloor(nationStrength(nation)) * Math.min(1.08, Math.max(0.94, spread)) * past;
       estimated = Math.min(1980, Math.max(estimated, floor));
     }
     const now = young ? estimated * Math.max(abilityFractionAtAge(age), 0.8) : estimated;
@@ -472,8 +480,8 @@ export class RealWorldPlan {
     if (!this.under21Sides && (rc.youth ?? []).length > 0) this.realYouth.add(club.id);
 
     // Short of a position: someone generated, a squad player rather than a starter; with no real
-    // roster at all, the whole squad generated at the club's level (its place in the real table).
-    const fill = rc.players.length === 0 ? 1 : 0.8;
+    // roster (or a few names only), the rest at the club's level (its place in the real table).
+    const fill = rc.players.length < PART_ROSTER ? 1 : 0.8;
     for (const pos of Object.keys(MIN_AT).map(Number) as Position[]) {
       while ((count.get(pos) ?? 0) < Math.min(MIN_AT[pos], SQUAD_TARGET[pos])) {
         // A club with no real roster: a squad of its level, close together and in its prime, so its place

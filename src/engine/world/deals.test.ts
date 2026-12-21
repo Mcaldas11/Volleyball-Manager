@@ -116,7 +116,7 @@ test('selling a player: the fee agreed, he takes days to decide; a counter waits
 });
 
 test('a bid for one of your players can draw a higher rival bid while the window is open', () => {
-  const { world, club } = setup(36);
+  const { world, club } = setup(136);
   world.day = 2;
   const star = [...club.players].sort((x, y) => world.players.currentAbility[y] - world.players.currentAbility[x])[0];
   const buyer = world.clubs.find((c) => c.id !== club.id)!;

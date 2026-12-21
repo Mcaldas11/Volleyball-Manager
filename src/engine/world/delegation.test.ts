@@ -33,8 +33,9 @@ test('a job can only go to someone the club has: no director, no handing him the
 test('the press handed to the assistant: he fronts the conference, and nothing waits on the manager', () => {
   const { world, ctx, club } = career();
   setDelegation(world, 'press', 'assistant');
-  for (let d = 0; d < 120 && !world.messages.some((m) => m.category === 'interview'); d++) advanceDay(world, ctx, {});
-  const msg = world.messages.find((m) => m.category === 'interview');
+  for (let d = 0; d < 120 && !world.messages.some((m) => m.category === 'interview' && m.interviewId !== undefined); d++) advanceDay(world, ctx, {});
+  // (A conference: a journalist asking about a player's private life is still the manager's.)
+  const msg = world.messages.find((m) => m.category === 'interview' && m.interviewId !== undefined);
   assert.ok(msg !== undefined, 'a conference came up');
   assert.match(msg!.body, /fronted the/);
   assert.equal(world.pendingInterviews.filter((s) => s.national === undefined).length, 0);

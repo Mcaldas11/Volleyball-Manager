@@ -10,8 +10,8 @@ import { PlayerFlag } from '../model/players.ts';
 import { delegateDeal, directorBlock, directorTasks } from './director.ts';
 import { pendingMoveOf } from './moves.ts';
 
-function career(withDirector = true) {
-  const world = generateWorld({ seed: 81, startYear: 2026, scale: 'small', manager: stubManager() });
+function career(withDirector = true, seed = 81) {
+  const world = generateWorld({ seed, startYear: 2026, scale: 'small', manager: stubManager() });
   const ctx = newSeasonContext();
   startSeason(world, ctx);
   const club = world.clubs.filter((c) => c.tier === 1 && c.players.length >= 12)[1];
@@ -43,13 +43,19 @@ test('without a director, there is nobody to hand a deal to', () => {
 });
 
 test('given room to work, the director signs the player, and never past the limit', () => {
-  const { world, ctx, club } = career();
-  const store = world.players;
-  const p = target(world, club.id);
-  const r = delegateDeal(world, club, p, 'transfer', store.value[p] * 2, store.wage[p] * 2);
-  assert.ok(r.ok, r.text);
-  for (let d = 0; d < 60 && directorTasks(world)[0].status === 'working'; d++) advanceDay(world, ctx, {});
-  const task = directorTasks(world)[0];
+  // The player has his say too, and may go elsewhere: one of three such deals comes off.
+  const deal = (seed: number) => {
+    const { world, ctx, club } = career(true, seed);
+    const store = world.players;
+    const p = target(world, club.id);
+    const r = delegateDeal(world, club, p, 'transfer', store.value[p] * 2, store.wage[p] * 2);
+    assert.ok(r.ok, r.text);
+    for (let d = 0; d < 60 && directorTasks(world)[0].status === 'working'; d++) advanceDay(world, ctx, {});
+    return { world, club, store, p, task: directorTasks(world)[0] };
+  };
+  let made = deal(81);
+  for (const seed of [82, 83]) if (made.task.status !== 'done') made = deal(seed);
+  const { world, club, store, p, task } = made;
   assert.equal(task.status, 'done', task.outcome);
   assert.ok(store.clubId[p] === club.id || pendingMoveOf(world, p)?.toClubId === club.id, 'he is ours, or joins when the window opens');
   assert.ok(store.wage[p] <= task.maxWage || pendingMoveOf(world, p) !== undefined);

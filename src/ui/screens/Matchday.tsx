@@ -1435,6 +1435,22 @@ function MatchIntro({ team }: { team: 0 | 1 }): JSX.Element | null {
   );
 }
 
+type LiveInfo = 'all' | 'teams' | 'none';
+const LIVE_INFO_KEY = 'vm.live.info';
+
+/** The player's last choice; a phone starts with the two sides alone, its court being small. */
+function loadLiveInfo(): LiveInfo {
+  try {
+    const v = localStorage.getItem(LIVE_INFO_KEY);
+    if (v === 'all' || v === 'teams' || v === 'none') return v;
+  } catch { /* no storage: the default */ }
+  return document.documentElement.classList.contains('phone') ? 'teams' : 'all';
+}
+
+function saveLiveInfo(v: LiveInfo): void {
+  try { localStorage.setItem(LIVE_INFO_KEY, v); } catch { /* not kept */ }
+}
+
 function LiveMatchView(): JSX.Element {
   const g = useGame();
   const world = g.world!;
@@ -1454,6 +1470,10 @@ function LiveMatchView(): JSX.Element {
   };
   const [scene, setScene] = useState<Scene>(() => sceneFor(md.snapshot, g.liveRoles(), nearTeam, store, tacticsNow));
   const [labels, setLabels] = useState<CourtLabels>('ratings');
+  /** What is laid over the court: everything, the two sides alone, or nothing but the score. */
+  const [info, setInfo] = useState<LiveInfo>(loadLiveInfo);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const pickInfo = (v: LiveInfo): void => { setInfo(v); saveLiveInfo(v); };
   const [overlay, setOverlay] = useState<'subs' | 'tactics' | 'assistant' | null>(null);
   /** One of the user's players clicked beside the court: his options, by the row. */
   const [quick, setQuick] = useState<{ p: number; x: number; y: number; side: 'left' | 'right' } | null>(null);
@@ -1856,7 +1876,7 @@ function LiveMatchView(): JSX.Element {
   }, [crowdLoud]);
 
   return (
-    <div className="lv" style={{ ["--lv-home" as string]: kits[0].shirt, ["--lv-away" as string]: kits[1].shirt } as CSSProperties}>
+    <div className={`lv info-${info}`} style={{ ["--lv-home" as string]: kits[0].shirt, ["--lv-away" as string]: kits[1].shirt } as CSSProperties}>
       {md.intro !== undefined && <MatchIntro team={md.intro} />}
       <div className="lv-top">
         <div className="lv-score">
@@ -1945,7 +1965,7 @@ function LiveMatchView(): JSX.Element {
               clock={clock}
             />
             {md.trophy != null && <TrophyBanner />}
-            <div className={`lv-court-tools${md.trophy != null ? ' hidden' : ''}`}>
+            <div className={`lv-court-tools${md.trophy != null || !toolsOpen ? ' hidden' : ''}`}>
               {g.courtView === '3d' && <CameraPicker />}
               <Segmented<'3d' | '2d'> size="sm" options={[['3d', '3D'], ['2d', '2D']]} value={g.courtView} onChange={(v) => g.setCourtView(v)} />
               <Segmented<CourtLabels>
@@ -1953,6 +1973,12 @@ function LiveMatchView(): JSX.Element {
                 options={[['ratings', 'Ratings'], ['names', 'Names'], ['off', 'Off']]}
                 value={labels}
                 onChange={setLabels}
+              />
+              <Segmented<LiveInfo>
+                size="sm"
+                options={[['all', 'All info'], ['teams', 'Teams'], ['none', 'Court']]}
+                value={info}
+                onChange={pickInfo}
               />
             </div>
 
@@ -2012,7 +2038,6 @@ function LiveMatchView(): JSX.Element {
         <div className="lv-col">
           <LiveTeamCard team={1} serving={view.serving === 1} ratings={ratings}
             onPick={!watching && userTeamIdx === 1 ? (p, row) => pickPlayer(p, row, 'right') : undefined} />
-          {quick !== null && <QuickSub key={quick.p} at={quick} onClose={closeQuick} />}
           <section className="card lv-stats-card">
             <header className="lv-card-head lv-tabs">
               <button className={sideTab === 'stats' ? 'on' : ''} onClick={() => setSideTab('stats')} title="The two sides' match stats">Stats</button>
@@ -2050,6 +2075,9 @@ function LiveMatchView(): JSX.Element {
           </section>
         </div>
       </div>
+
+      {/* Beside the columns, not in one: a column lets every click through to the court. */}
+      {quick !== null && <QuickSub key={quick.p} at={quick} onClose={closeQuick} />}
 
       <div className="lv-coachbar">
         {watching ? (
@@ -2123,6 +2151,10 @@ function LiveMatchView(): JSX.Element {
               <Icon name="pause" size={14} /> Pause
             </button>
           )}
+        <button className={`lv-view${toolsOpen ? ' on' : ''}`} onClick={() => setToolsOpen((o) => !o)}
+          title="The camera, the labels and what is shown over the court">
+          <Icon name="camera" size={15} /> View
+        </button>
         <SoundToggle />
         <Segmented
           size="sm"
@@ -2130,10 +2162,47 @@ function LiveMatchView(): JSX.Element {
           value={md.speed}
           onChange={(sp) => g.setSpeed(sp)}
         />
-        <button className="lv-skip" onClick={() => g.finishMatchdayNow()} title="Skip to the result" data-tour="skip-result">
-          Skip to result <Icon name="arrowRight" size={14} />
-        </button>
+        <SkipMenu setOver={view.matchOver || md.trophy != null} onSet={() => { g.finishSetNow(); setRevealed(g.matchday?.log.length ?? 0); }} />
       </div>
+    </div>
+  );
+}
+
+/** Skip: the rest of this set, on to its break, or the whole match, on to the result. */
+function SkipMenu({ setOver, onSet }: { setOver: boolean; onSet: () => void }): JSX.Element {
+  const g = useGame();
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  // With the last point played there is only the result left to go to.
+  if (setOver) {
+    return (
+      <button className="lv-skip" onClick={() => g.finishMatchdayNow()} title="Skip to the result" data-tour="skip-result">
+        Skip to result <Icon name="arrowRight" size={14} />
+      </button>
+    );
+  }
+  const reviewing = g.matchday?.videoReview != null;
+  return (
+    <div className="lv-shout lv-skip-wrap" ref={ref} data-tour="skip-result">
+      <button className={`lv-skip${open ? ' on' : ''}`} onClick={() => setOpen((o) => !o)} title="Finish this set, or skip to the result">
+        Skip <Icon name="forward" size={14} />
+      </button>
+      {open && (
+        <div className="menu-pop lv-shout-menu lv-skip-menu">
+          <button disabled={reviewing} onClick={() => { setOpen(false); onSet(); }}>
+            <span className="menu-pop-stack">
+              <span>Finish this set</span>
+              <span className="faint">Your assistant sees it out, then the set break</span>
+            </span>
+          </button>
+          <button onClick={() => { setOpen(false); g.finishMatchdayNow(); }}>
+            <span className="menu-pop-stack">
+              <span>Skip to result</span>
+              <span className="faint">The rest of the match, on to the report</span>
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

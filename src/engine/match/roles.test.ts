@@ -115,7 +115,8 @@ test('a player can learn a position in training, and playing there teaches it to
   const club = world.clubs.find((c) => c.tier === 1 && c.players.length >= 12)!;
   appointManager(world, club.id);
   const store = world.players;
-  const oh = club.players.find((p) => store.position[p] === Position.OutsideHitter && store.injuryDaysLeft[p] === 0)!;
+  const oh = club.players.find((p) => store.position[p] === Position.OutsideHitter && store.injuryDaysLeft[p] === 0
+    && store.familiarityWith(p, Position.Opposite) < 100)!;
 
   setPositionTarget(club, oh, Position.Opposite);
   assert.equal(positionTarget(world, club, oh), Position.Opposite);

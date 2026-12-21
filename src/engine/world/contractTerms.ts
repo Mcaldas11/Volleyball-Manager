@@ -72,11 +72,13 @@ const AI_CLAUSE_SHARE = 0.35;
 export function releaseClauseOf(world: World, p: number): number | null {
   const store = world.players;
   const club = store.clubId[p];
-  if (club < 0 || store.hasFlag(p, PlayerFlag.Youth)) return null;
+  if (club < 0) return null;
+  // One written into his contract here holds however young he is.
   if (club === world.userClubId) {
     const c = extrasOf(world, p)?.releaseClause ?? 0;
     return c > 0 ? c : null;
   }
+  if (store.hasFlag(p, PlayerFlag.Youth)) return null;
   // Set when he signed: seven to fourteen seasons of his wage — once and a
   // half to three times what he was worth then.
   const id = store.id[p];

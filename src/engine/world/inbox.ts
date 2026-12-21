@@ -113,7 +113,8 @@ export function messageNeedsAction(world: World, m: GameMessage): boolean {
     const talks = world.staffNegotiations?.find((t) => t.id === m.staffTalksId);
     if (talks !== undefined && talks.pending === null) return true;
   }
-  if (messageCategory(m) === 'contract' && m.playerIdx !== undefined) {
+  // (A word he asked for is over once he has had it, whatever is left on his contract.)
+  if (messageCategory(m) === 'contract' && m.playerIdx !== undefined && m.moveTalkOf === undefined) {
     const p = m.playerIdx;
     const store = world.players;
     const stillOurs = store.isActive(p) && store.clubId[p] === world.userClubId;

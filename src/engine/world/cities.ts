@@ -55,6 +55,22 @@ export const CITY_BANKS: Readonly<Record<string, CityBank>> = {
     cities: ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Konya', 'Kayseri', 'Gaziantep', 'Trabzon', 'Samsun', 'Eskişehir', 'Denizli', 'Malatya', 'Sivas', 'Erzurum'],
     suffixes: ['Spor', 'Voleybol', 'Gençlik', 'Kartallar', 'Yıldız', 'Şimşek'],
   },
+  azeri: {
+    cities: ['Baku', 'Ganja', 'Sumgait', 'Mingachevir', 'Lankaran', 'Shaki', 'Nakhchivan', 'Tovuz', 'Quba', 'Shirvan', 'Yevlakh', 'Khachmaz', 'Gabala', 'Shamakhi', 'Barda', 'Agdam'],
+    suffixes: ['VK', 'Volley', 'Khazar', 'Araz', 'Odlar'],
+  },
+  saudi: {
+    cities: ['Riyadh', 'Jeddah', 'Dammam', 'Medina', 'Mecca', 'Qatif', 'Khobar', 'Abha', 'Tabuk', 'Buraidah', 'Hail', 'Najran', 'Jubail', 'Taif', 'Yanbu', 'Hofuf'],
+    suffixes: ['Club', 'SC', 'Volley'],
+  },
+  emirati: {
+    cities: ['Dubai', 'Abu Dhabi', 'Al Ain', 'Sharjah', 'Ajman', 'Fujairah', 'Ras Al Khaimah', 'Hatta', 'Kalba', 'Dibba', 'Khor Fakkan', 'Umm Al Quwain'],
+    suffixes: ['Club', 'SC', 'Volley'],
+  },
+  cypriot: {
+    cities: ['Nicosia', 'Limassol', 'Larnaca', 'Paphos', 'Famagusta', 'Kyrenia', 'Paralimni', 'Aradippou', 'Deryneia', 'Lapithos', 'Karavas', 'Polis'],
+    suffixes: ['AO', 'Volley', 'Union'],
+  },
   russian: {
     cities: ['Kazan', 'Novosibirsk', 'Belgorod', 'Moskva', 'Ufa', 'Kemerovo', 'Surgut', 'Krasnodar', 'Perm', 'Nizhny Novgorod', 'Yekaterinburg', 'Samara', 'Orenburg', 'Chelyabinsk', 'Voronezh', 'Omsk'],
     suffixes: ['Sokol', 'Volna', 'Molniya', 'Burevestnik', 'Zvezda', 'Volley'],

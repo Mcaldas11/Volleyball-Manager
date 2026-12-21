@@ -475,10 +475,11 @@ export interface PendingDecision {
 const DAY_TICK_MS = 45;
 /** A holiday runs a little quicker — the days are the assistant's. */
 const HOLIDAY_TICK_MS = 110;
-/** The processing window: how long the day stands before it turns, and the
- *  least time the window stays up for a single day. */
-const PROCESS_LEAD_MS = 380;
-const PROCESS_MIN_MS = 1250;
+/** The processing window: how long the day stands before it turns, and the least time the window
+ *  stays up for a single day: a glance when nothing came in, longer when there is post to see. */
+const PROCESS_LEAD_MS = 60;
+const PROCESS_MIN_MS = 320;
+const PROCESS_POST_MS = 700;
 
 /** Rallies the AI lets a substitution settle before it considers another. */
 const AI_SUB_COOLDOWN_RALLIES = 4;
@@ -697,6 +698,8 @@ export interface MatchdayState {
   coachPanel?: boolean;
   /** Play was running when he opened it: closing it starts it again. */
   pausedForPanel?: boolean;
+  /** Paused by the replay of a point: play goes on once it is closed. */
+  pausedForReplay?: boolean;
   /** Injuries still to be shown, each once the rally it came in has been played out. */
   injuryQueue?: LiveInjury[];
   /** The trophy this match decides — a final's — by its competition's name; null or absent for any other. */
@@ -1459,8 +1462,11 @@ class Game {
       fixtureId: md.fixture.id, competitionId: md.fixture.competitionId, day: md.fixture.day,
       home: md.sides[0].clubId >= 0 ? md.sides[0].clubId : undefined, away: md.sides[1].clubId >= 0 ? md.sides[1].clubId : undefined,
     };
-    // Play holds while it is shown.
-    if (!md.paused) this.pause();
+    // Play holds while it is shown, and goes on once it is closed.
+    if (!md.paused) {
+      this.pause();
+      md.pausedForReplay = true;
+    }
     const score = `${e.scoreBefore[0] + (e.winner === 0 ? 1 : 0)}-${e.scoreBefore[1] + (e.winner === 1 ? 1 : 0)}`;
     this.openReplay(h, `${md.sides[0].shortName} v ${md.sides[1].shortName} · set ${e.set + 1}, ${score}`);
   }
@@ -2068,7 +2074,8 @@ class Game {
         this.trophyCelebration !== null) break;
       await sleep(DAY_TICK_MS);
     }
-    await this.processingPause(PROCESS_MIN_MS - (Date.now() - opened));
+    const least = world.messages.length > before ? PROCESS_POST_MS : PROCESS_MIN_MS;
+    await this.processingPause(least - (Date.now() - opened));
     this.processingView = null;
     this.processing = false;
 
@@ -2189,6 +2196,11 @@ class Game {
 
   closeReplay(): void {
     this.replay = null;
+    const md = this.matchday;
+    if (md !== null && md.pausedForReplay === true) {
+      md.pausedForReplay = false;
+      if (md.paused && md.pauseUntil === null && md.timeoutActive === null && md.injury == null && md.videoReview == null && md.coachPanel !== true) md.paused = false;
+    }
     this.emit();
   }
 
@@ -3653,6 +3665,7 @@ class Game {
     md.paused = true;
     md.pauseUntil = null; // a manual pause is indefinite, not a timed stoppage
     md.pausedForPanel = false; // his own pause: closing a panel doesn't undo it
+    md.pausedForReplay = false;
     matchEvent('match:pause', { manual: true });
     this.emit();
   }
@@ -5301,6 +5314,59 @@ class Game {
       return;
     }
     this.finalizeMatchday();
+  }
+
+  /**
+   * Play out the rest of this set without watching it, the engine on both
+   * benches, and stop at the set break with the match his again. The set
+   * that ends the match goes on to its report, or its trophy.
+   */
+  finishSetNow(): void {
+    const md = this.matchday;
+    const sim = this.liveSim;
+    if (md === null || sim === null || md.stage !== 'live' || md.setBreakPending || md.trophy != null || md.videoReview != null) return;
+    if (sim.snapshot().matchOver) return;
+    this.closeCoachPanel();
+    const watching = md.spectator !== undefined;
+    const userTeam: 0 | 1 = md.userIsHome ? 0 : 1;
+    // Whoever is down hurt is the assistant's to answer for, as for the rest of the set.
+    md.injury = null;
+    md.injuryQueue = [];
+    md.timeoutActive = null;
+    md.timeoutRequest = null;
+    md.assistantPrompt = null;
+    md.intro = undefined;
+    md.ballInPlay = false;
+    md.paused = false;
+    md.pauseUntil = null;
+    if (!watching) sim.answerInjuriesFor(userTeam, false);
+    const setNow = sim.snapshot().set;
+    const over = (): boolean => sim.setDecided() || sim.snapshot().set !== setNow || sim.snapshot().matchOver;
+    for (let first = true; !over(); first = false) {
+      const pre = sim.snapshot();
+      const entry = sim.step();
+      if (entry === null) break;
+      sim.takeInjuries();
+      md.log.push({
+        entry, homeCourt: pre.homeCourt, awayCourt: pre.awayCourt, homeLibero: pre.homeLibero, awayLibero: pre.awayLibero,
+        setsBefore: [pre.homeSets, pre.awaySets],
+      });
+      if (watching) continue;
+      this.warmUpBench();
+      // The benches handed over only once the set is under way: at 0-0 the engine would pick the six again.
+      if (first) for (const t of [0, 1] as const) sim.setAutoCoach(t, true);
+    }
+    if (!watching) {
+      for (const t of [0, 1] as const) sim.setAutoCoach(t, false);
+      sim.answerInjuriesFor(userTeam, true);
+    }
+    md.snapshot = sim.snapshot();
+    md.setEnding = true;
+    const closed = this.closeDecidedSet();
+    if (closed === 'match') {
+      if (md.final != null) this.liftTrophy();
+      else this.completeMatchday();
+    } else if (closed === 'set') this.openSetBreak();
   }
 
   /**

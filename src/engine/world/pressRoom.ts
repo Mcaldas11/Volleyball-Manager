@@ -1095,6 +1095,8 @@ export function freshness(memory: PressMemory | undefined, topic: string | undef
   const at = memory.asked.lastIndexOf(topic);
   if (at < 0) return 1;
   const ago = memory.asked.length - at;
+  // Asked twice in the last two conferences: not a third time running, unless there is nothing else.
+  if (memory.asked.slice(-6).filter((t) => t === topic).length >= 2) return 0.0005;
   return ago <= 6 ? 0.08 : ago <= 15 ? 0.35 : 0.7;
 }
 

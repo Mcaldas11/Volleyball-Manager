@@ -107,6 +107,12 @@ export const NATIONS: readonly NationDef[] = [
   { code: 'ALG', name: 'Algeria', strength: 52, poolSize: 2.5, heightBias: 0.5, leagueTiers: 1, nameGroup: 'arabic', confederation: 'CAVB' },
   { code: 'CMR', name: 'Cameroon', strength: 48, poolSize: 2.0, heightBias: 1.0, leagueTiers: 1, nameGroup: 'african', confederation: 'CAVB' },
   { code: 'RSA', name: 'South Africa', strength: 44, poolSize: 2.5, heightBias: 1.0, leagueTiers: 1, nameGroup: 'african', confederation: 'CAVB' },
+
+  // ---- Added later: always at the end, as a save keeps a nation by its place in this list ----
+  { code: 'AZE', name: 'Azerbaijan', strength: 56, poolSize: 1.5, heightBias: 1.0, leagueTiers: 1, nameGroup: 'azeri', confederation: 'CEV' },
+  { code: 'KSA', name: 'Saudi Arabia', strength: 54, poolSize: 2.0, heightBias: 0.0, leagueTiers: 1, nameGroup: 'arabic', cityGroup: 'saudi', confederation: 'AVC' },
+  { code: 'UAE', name: 'United Arab Emirates', strength: 46, poolSize: 0.7, heightBias: 0.0, leagueTiers: 1, nameGroup: 'arabic', cityGroup: 'emirati', confederation: 'AVC' },
+  { code: 'CYP', name: 'Cyprus', strength: 47, poolSize: 0.7, heightBias: 0.5, leagueTiers: 1, nameGroup: 'greek', cityGroup: 'cypriot', confederation: 'CEV' },
 ];
 
 /** Other codes the sources use for the same countries: Romania's old IOC code, Serbia and Montenegro's, Yugoslavia's. */
@@ -156,6 +162,7 @@ const ISO2_BY_CODE: Readonly<Record<string, string>> = {
   JPN: 'JP', IRI: 'IR', CHN: 'CN', KOR: 'KR', QAT: 'QA', AUS: 'AU', IND: 'IN',
   THA: 'TH', KAZ: 'KZ',
   EGY: 'EG', TUN: 'TN', MAR: 'MA', ALG: 'DZ', CMR: 'CM', RSA: 'ZA',
+  AZE: 'AZ', KSA: 'SA', UAE: 'AE', CYP: 'CY',
 };
 
 /**
@@ -192,6 +199,7 @@ const WOMEN_STRENGTH: Readonly<Record<string, number>> = {
   DEN: 56, SWE: 78, NOR: 54, HUN: 72, ISR: 60, MKD: 58, BIH: 66, MNE: 60, BRA: 96, ARG: 80, CHI: 66, COL: 78,
   VEN: 66, PER: 76, URU: 56, USA: 95, CUB: 76, CAN: 85, MEX: 76, PUR: 80, DOM: 87, JPN: 93, IRI: 62, CHN: 94,
   KOR: 80, QAT: 40, AUS: 66, IND: 58, THA: 86, KAZ: 74, EGY: 70, TUN: 62, MAR: 58, ALG: 60, CMR: 74, RSA: 46,
+  AZE: 72, KSA: 36, UAE: 36, CYP: 58,
 };
 
 /** Which game the world plays: set as a world is made or loaded. */

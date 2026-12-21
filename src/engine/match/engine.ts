@@ -163,6 +163,9 @@ const FOCUS_BLOCK = 0.16;
 const CLOSE_COURT = 0.035;
 /** Three up leaves the tip and the roll shot to fewer behind; one up keeps them back. */
 const TRIPLE_DIG = 0.975;
+/** A middle blocker committed to the quick: how much of its lateness is left, and what it is worth to the defence behind. */
+const COMMIT_DELAY = 0.35;
+const COMMIT_DIG = 1.09;
 /** Off a dig, a side that sent one to block has hitters free to attack; one that sent three is still landing. */
 const SINGLE_TRANSITION = 0.04;
 const TRIPLE_TRANSITION = -0.03;
@@ -2584,8 +2587,12 @@ export class MatchSimulator {
     const beaten = combo ? 0.86 - COMBO_BLOCK_EDGE * rehearsed + 0.1 * atk.read : call === 'slide' ? 0.9 : call === 'backQuick' ? 0.95
       : call === 'fastSet' ? FAST_SET_BLOCK : high ? HIGH_BALL_BLOCK : 1;
     // A block that knows the attack's patterns is there before the ball.
+    // One committed to the quick goes up with the middle, not after him: far less late, and the ball he
+    // can't stop comes off slower, or where the defence is waiting.
+    const committed = lane === AttackLane.QuickMiddle &&
+      def.tactics.rotations[def.rotation()].blockAssignment === BlockAssignment.CommitMiddle;
     const blockRating =
-      this.blockStrength(def, lane, blockCount) * (1 - tempo.blockDelay) * def.edge * (1 + READ_BLOCK * atk.read) *
+      this.blockStrength(def, lane, blockCount) * (1 - tempo.blockDelay * (committed ? COMMIT_DELAY : 1)) * def.edge * (1 + READ_BLOCK * atk.read) *
       (1 + PREP_EDGE * def.prep.block) * beaten * planEdge * (1 - UNFAMILIAR_DEFENCE * (1 - def.familiar.defence));
 
     // ---- Dig ----
@@ -2598,6 +2605,7 @@ export class MatchSimulator {
       coverEdge(layout, source, clamp((ar.attackControl - ar.attackPower) / 20, -1, 1)) *
       (target === null ? 1 : 1 + CLOSE_COURT * (blockCount - 2)) *
       (bp?.numbers === BlockNumbers.Triple ? TRIPLE_DIG : 1) *
+      (committed ? COMMIT_DIG : 1) *
       (1 - UNFAMILIAR_DEFENCE * (1 - def.familiar.defence));
     const covered = this.recording ? coverage(layout, source) : undefined;
 

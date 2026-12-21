@@ -4240,3 +4240,108 @@ html.short-window .vm-shell .intl-side > :is(.intl-list, .intl-honours).paged { 
   .md-banner .md-banner-mid { max-width: 320px; }
   .md-banner .md-banner-side { grid-column: 1 / -1; justify-content: center; border-left: 0 !important; padding-left: 0 !important; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 }
+
+/* ============================================================
+   The live match, the court edge to edge (2026-12-21): no side bars.
+   The score, both sixes, the point by point and the stats float over
+   the stands as glass panels; "All info / Teams / Court" picks how much.
+   ============================================================ */
+html body .vm-shell.vm-match-play .content.content-live,
+html.phone body .vm-shell.vm-match-play .content-live { padding: 0; overflow: hidden; }
+.vm-match-play .lv { position: relative; display: block; height: 100%; --lv-edge: 12px; --lv-foot: 62px; --lv-glass: rgba(8, 14, 22, 0.66); }
+.vm-match-play .lv-main,
+html.phone .vm-match-play .lv-main { position: absolute; inset: 0; display: block; }
+.vm-match-play .lv-center { position: absolute; inset: 0; display: block; }
+.vm-match-play .lv-center > .lv-court { position: absolute; inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+.vm-match-play .lv-top {
+  position: absolute; z-index: 5; top: 10px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 56%; column-gap: 0;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--lv-home) 26%, transparent), transparent 35%, transparent 65%, color-mix(in srgb, var(--lv-away) 26%, transparent)),
+    rgba(8, 14, 22, 0.8);
+  backdrop-filter: blur(5px);
+}
+/* The columns are only a place for the panels: the court behind them still takes the clicks. */
+.vm-match-play .lv-main > .lv-col,
+html.phone .vm-shell.vm-match-play .lv-main > .lv-col {
+  position: absolute; z-index: 4; top: 12px; bottom: var(--lv-foot); width: clamp(196px, 15vw, 252px);
+  gap: 8px; pointer-events: none; overflow: visible;
+}
+.vm-match-play .lv-main > .lv-col:first-child { left: var(--lv-edge); }
+.vm-match-play .lv-main > .lv-col:last-child { right: var(--lv-edge); }
+.vm-match-play .lv-col > .card { pointer-events: auto; background: var(--lv-glass); border-color: #ffffff1f; backdrop-filter: blur(5px); box-shadow: none; }
+.vm-match-play .lv-col .lv-team { padding: 7px 10px 6px; }
+.vm-match-play .lv-col .lv-team-row { padding: 1px 0; }
+.vm-match-play .lv-col > .lv-points-card { flex: 0 1 auto; margin-top: auto; max-height: 34%; }
+.vm-match-play .lv-col > .lv-stats-card { flex: 0 1 auto; margin-top: auto; max-height: 48%; }
+.vm-match-play .lv-col .lv-stat { padding: 5px 12px; }
+/* View, in the coach's bar, opens the camera and the labels just above it; the caption between the two lower panels. */
+.vm-match-play .lv-court-tools {
+  top: auto; right: var(--lv-edge); bottom: var(--lv-foot); z-index: 8; flex-direction: column; align-items: stretch; gap: 8px; width: 236px; padding: 10px;
+  background: rgba(8, 14, 22, 0.92); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.85);
+}
+.vm-match-play .lv-court-tools.hidden { display: none; }
+.vm-match-play .lv-court-tools .lv-camera { width: 100%; }
+.vm-match-play .lv-court-tools .segmented { display: flex; }
+.vm-match-play .lv-court-tools .segmented button { flex: 1; }
+/* A serve's speed under the left panel; the big calls under the score. */
+.vm-match-play .serve-radar { left: var(--lv-edge); top: 232px; }
+.vm-match-play .lv.info-none .serve-radar { top: 12px; }
+.vm-match-play .big-play { top: 128px; }
+.vm-match-play .lv-caption { left: 50%; right: auto; transform: translateX(-50%); bottom: var(--lv-foot); width: max-content; max-width: min(46%, 720px); }
+.vm-match-play .lv-coachbar {
+  position: absolute; z-index: 6; left: var(--lv-edge); right: var(--lv-edge); bottom: 8px;
+  background: rgba(8, 14, 22, 0.74); border-color: #ffffff1f; backdrop-filter: blur(5px); padding: 6px 10px;
+}
+/* One row always: the speeds side by side, and tighter buttons on a small screen. */
+.vm-match-play .lv-coachbar .segmented { flex-wrap: nowrap; flex: none; }
+.vm-match-play .lv-coachbar > button, .vm-match-play .lv-coachbar .lv-shout > button { white-space: nowrap; }
+@media (max-width: 1440px) {
+  .vm-match-play .lv-coachbar { gap: 5px; }
+  .vm-match-play .lv-coachbar .lv-coach-label { display: none; }
+  .vm-match-play .lv-coachbar > button, .vm-match-play .lv-coachbar .lv-shout > button { padding-inline: 9px; }
+}
+/* A timeout's own panel sits on the coach's bar, not under it. */
+.vm-match-play .timeout-panel { left: var(--lv-edge); right: var(--lv-edge); bottom: calc(var(--lv-foot) + 2px); max-height: calc(100% - 100px - var(--lv-foot)); }
+/* The same for someone hurt and for the trophy; the video check under the score, its way out above the bar. */
+.vm-match-play .injury-panel { left: var(--lv-edge); right: var(--lv-edge); bottom: calc(var(--lv-foot) + 2px); max-height: calc(100% - 100px - var(--lv-foot)); }
+.vm-match-play .trophy-banner { bottom: calc(var(--lv-foot) + 6px); }
+.vm-match-play .vr-top { top: 108px; left: 50%; right: auto; transform: translateX(-50%); flex-wrap: nowrap; width: max-content; max-width: 60%; }
+.vm-match-play .vr-skip { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--lv-foot) + 46px); }
+.vm-match-play .lv-skip-menu { left: auto; right: 0; }
+.vm-match-play .lv-skip.on { background: var(--gold-soft); }
+/* What is opened over the match covers the panels, and leaves the score and the coach's bar. */
+.vm-match-play .lv-main:has(.lv-overlay) > .lv-col { visibility: hidden; }
+.vm-match-play .lv-main:has(.lv-overlay) .lv-court-tools, .vm-match-play .lv-main:has(.lv-overlay) .lv-caption { display: none; }
+.vm-match-play .lv-overlay { inset: 92px max(12px, 9vw) var(--lv-foot); }
+.vm-match-play .lv.info-teams :is(.lv-points-card, .lv-stats-card) { display: none; }
+.vm-match-play .lv.info-none .lv-col > .card { display: none; }
+
+/* A phone: the same, tighter. */
+html.phone .vm-match-play .lv { --lv-edge: 6px; --lv-foot: 48px; }
+html.phone .vm-match-play .lv-top { top: 4px; }
+html.phone .vm-match-play .lv-points { font-size: 24px; }
+html.phone .vm-match-play .lv-score { padding: 2px 12px; }
+html.phone .vm-shell.vm-match-play .lv-main > .lv-col { top: 6px; width: 168px; }
+html.phone .vm-shell.vm-match-play .lv-col > :is(.lv-stats-card, .lv-points-card) { flex: 0 1 auto; min-height: 0; }
+html.phone .vm-match-play .serve-radar { top: 216px; }
+html.phone .vm-match-play .big-play { top: 104px; }
+html.phone .vm-match-play .vr-top { top: 72px; }
+html.phone .vm-match-play :is(.timeout-panel, .injury-panel) { max-height: calc(100% - 8px - var(--lv-foot)); }
+html.phone .vm-match-play .lv-col .lv-team-row { grid-template-columns: minmax(0, 1fr) auto 32px; gap: 6px; }
+html.phone .vm-match-play .lv-col .lv-team-row > .player-face, html.phone .vm-match-play .lv-col .lv-team-row > :first-child:not(.lv-team-name) { display: none; }
+html.phone .vm-shell.vm-match-play .lv-coachbar > button, html.phone .vm-shell.vm-match-play .lv-coachbar .lv-shout > button { padding-inline: 7px; font-size: 12px; gap: 5px; }
+html.phone .vm-shell.vm-match-play .lv-coachbar .segmented button { padding-inline: 6px; }
+html.phone .vm-shell.vm-match-play .lv-coachbar { bottom: 4px; padding: 4px 6px; }
+html.phone .vm-shell.vm-match-play .lv-coachbar { overflow: visible; }
+html.phone .vm-shell.vm-match-play .lv-tabs { gap: 2px; padding-inline: 4px; }
+html.phone .vm-shell.vm-match-play .lv-tabs button { flex: 1; min-width: 0; padding-inline: 2px; font-size: 9.5px; letter-spacing: 0.02em; }
+/* A narrow phone: the bar keeps its icons and counts, without the words, so all of it stays in reach. */
+@media (max-width: 890px) {
+  html.phone .vm-shell.vm-match-play .lv-coachbar { gap: 4px; justify-content: space-between; }
+  html.phone .vm-shell.vm-match-play .lv-coachbar > button:not(.lv-skip),
+  html.phone .vm-shell.vm-match-play .lv-coachbar .lv-shout > button:not(.lv-skip) { font-size: 0; gap: 4px; min-width: 38px; justify-content: center; }
+  html.phone .vm-shell.vm-match-play .lv-coachbar .lv-badge { font-size: 11px; }
+}
+html.phone .vm-match-play .lv-overlay { inset: 6px 6px var(--lv-foot); z-index: 7; }
+html.phone .vm-match-play .lv:has(.lv-overlay) .lv-top { visibility: hidden; }

@@ -61,7 +61,7 @@ test('a double switch: the setter who comes on sets from the back row, and the t
 });
 
 test('anyone off the bench can be put on to set or to hit at opposite: he plays the role he is sent on in', () => {
-  const world = generateWorld({ seed: 7, startYear: 2026, scale: 'small', manager: stubManager() });
+  const world = generateWorld({ seed: 107, startYear: 2026, scale: 'small', manager: stubManager() });
   const [a, b] = world.clubs.filter((c) => c.tier === 1 && c.players.length >= 14);
   const sim = new MatchSimulator(world.players, {
     home: toTeamSetup(world.players, a), away: toTeamSetup(world.players, b),

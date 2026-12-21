@@ -325,6 +325,8 @@ export class Court3D {
   /** Throws if the browser can't give us WebGL. */
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: graphics().antialias, alpha: true });
+    // Not waiting on the driver's compile log: it stalls the page a third of a second at each new view.
+    this.renderer.debug.checkShaderErrors = false;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;

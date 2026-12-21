@@ -292,6 +292,8 @@ function BlockScene({ target, plan, layout, ours, theirs, onScenario, onDrag, on
     let renderer: WebGLRenderer;
     try {
       renderer = new WebGLRenderer({ canvas: el, antialias: graphics().antialias, alpha: true });
+      // Not waiting on the driver's compile log: it stalls the page a third of a second at each new view.
+      renderer.debug.checkShaderErrors = false;
     } catch {
       el.remove();
       return;
