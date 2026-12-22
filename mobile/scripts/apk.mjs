@@ -43,7 +43,10 @@ if (existsSync(jdkDir)) {
 const sdk = existsSync(path.join(tools, 'sdk')) ? path.join(tools, 'sdk') : process.env.ANDROID_HOME;
 if (javaHome === undefined || sdk === undefined) throw new Error('Java 21 or the Android SDK not found — see the top of scripts/apk.mjs.');
 const env = { ...process.env, JAVA_HOME: short(javaHome), ANDROID_HOME: short(sdk), ANDROID_SDK_ROOT: short(sdk) };
-env.PATH = `${path.join(env.JAVA_HOME, 'bin')}${path.delimiter}${env.PATH}`;
+// (PowerShell calls it Path: one of the two only, or Windows takes whichever it finds first.)
+const before = process.env.PATH ?? '';
+for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k];
+env.PATH = `${path.join(env.JAVA_HOME, 'bin')}${path.delimiter}${before}`;
 
 // The key, the first time.
 const keys = path.join(here, 'keystore');

@@ -19,12 +19,14 @@ import { applyPreferences, loadPreferences } from '../src/ui/preferences.ts';
 import { watchScreen } from './screen.ts';
 import { watchRangeFill } from '../src/ui/rangeFill.ts';
 import { keepTutorialOnScreen } from './keepTutorialOnScreen.ts';
+import { watchBackButton } from './backButton.ts';
 
 watchScreen();
 keepTutorialOnScreen();
 applyPreferences(loadPreferences());
 startLanguage();
 watchRangeFill();
+watchBackButton();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

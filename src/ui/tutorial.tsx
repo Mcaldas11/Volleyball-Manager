@@ -404,7 +404,7 @@ export const TUTORIAL: readonly TutorialStep[] = [
   {
     id: 'finish-match', chapter: 'Matchday', title: 'Play it out',
     body: 'Watch at 1×, 1.5× or 2×, or skip to the result. At the set breaks you get the team sheet and another team talk.',
-    todo: 'Finish the match, play it out, or press Skip and choose Skip to result.',
+    todo: 'Finish the match, play it out, or press Skip match.',
     // A final has its trophy lifted first, and its own Continue to the report.
     target: ['.trophy-banner .primary', '[data-tour="skip-result"]'],
     free: true,

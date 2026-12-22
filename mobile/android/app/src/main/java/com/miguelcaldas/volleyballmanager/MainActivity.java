@@ -2,6 +2,7 @@ package com.miguelcaldas.volleyballmanager;
 
 import android.os.Bundle;
 import android.webkit.WebSettings;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -26,6 +27,16 @@ public class MainActivity extends BridgeActivity {
         // text size, in Preferences.
         settings.setTextZoom(100);
         hideSystemBars();
+        // Back: the game closes what is open or goes back a screen (app/backButton.ts). Never does it
+        // shut the game in the middle of a match; with nothing left to go back to, the game steps aside.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript("window.__vmBack ? window.__vmBack() : false", (handled) -> {
+                    if (!"true".equals(handled)) moveTaskToBack(true);
+                });
+            }
+        });
     }
 
     @Override

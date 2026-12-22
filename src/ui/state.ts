@@ -1303,6 +1303,27 @@ class Game {
     }
   }
 
+  /** A quiet save, with no word about it: one already under way is not started again. */
+  private autoSaving = false;
+
+  /**
+   * Saved without a word, when the game is put aside: a phone may close a game it isn't showing
+   * whenever it likes, and a career shouldn't go with it. Not while something else is under way.
+   */
+  async autoSave(): Promise<void> {
+    const world = this.world;
+    if (world === null || this.task !== null || this.autoSaving) return;
+    this.autoSaving = true;
+    try {
+      if (this.currentSaveId === null) this.currentSaveId = newSaveId();
+      await writeSaveWorld(this.currentSaveId, this.currentMeta(world, this.currentSaveId), world, this.ctx);
+    } catch {
+      // Not saved this time: the next time it is put aside, or the coach's own save.
+    } finally {
+      this.autoSaving = false;
+    }
+  }
+
   async saveCurrentGame(): Promise<void> {
     const world = this.world;
     if (world === null || this.task !== null) return;
@@ -8239,6 +8260,13 @@ function freshDice(world: World): void {
 }
 
 export const game = new Game();
+
+/** The career saved, quietly, each time the game is put aside (another app, the phone locked, a window minimised). */
+export function watchAutoSave(): void {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void game.autoSave();
+  });
+}
 
 /** Re-render on any game state change. */
 export function useGame(): Game {

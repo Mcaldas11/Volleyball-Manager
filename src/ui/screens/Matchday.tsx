@@ -2162,17 +2162,15 @@ function LiveMatchView(): JSX.Element {
           value={md.speed}
           onChange={(sp) => g.setSpeed(sp)}
         />
-        <SkipMenu setOver={view.matchOver || md.trophy != null} onSet={() => { g.finishSetNow(); setRevealed(g.matchday?.log.length ?? 0); }} />
+        <SkipButtons setOver={view.matchOver || md.trophy != null} onSet={() => { g.finishSetNow(); setRevealed(g.matchday?.log.length ?? 0); }} />
       </div>
     </div>
   );
 }
 
-/** Skip: the rest of this set, on to its break, or the whole match, on to the result. */
-function SkipMenu({ setOver, onSet }: { setOver: boolean; onSet: () => void }): JSX.Element {
+/** The two ways on without watching: to the end of this set, or to the end of the match. */
+function SkipButtons({ setOver, onSet }: { setOver: boolean; onSet: () => void }): JSX.Element {
   const g = useGame();
-  const [open, setOpen] = useState(false);
-  const ref = useDismiss(open, () => setOpen(false));
   // With the last point played there is only the result left to go to.
   if (setOver) {
     return (
@@ -2181,28 +2179,15 @@ function SkipMenu({ setOver, onSet }: { setOver: boolean; onSet: () => void }): 
       </button>
     );
   }
-  const reviewing = g.matchday?.videoReview != null;
   return (
-    <div className="lv-shout lv-skip-wrap" ref={ref} data-tour="skip-result">
-      <button className={`lv-skip${open ? ' on' : ''}`} onClick={() => setOpen((o) => !o)} title="Finish this set, or skip to the result">
-        Skip <Icon name="forward" size={14} />
+    <div className="lv-skips" data-tour="skip-result">
+      <button className="lv-skip" disabled={g.matchday?.videoReview != null} onClick={onSet}
+        title="Skip to the end of the set. Your assistant sees it out, then the set break">
+        Skip set <Icon name="arrowRight" size={13} />
       </button>
-      {open && (
-        <div className="menu-pop lv-shout-menu lv-skip-menu">
-          <button disabled={reviewing} onClick={() => { setOpen(false); onSet(); }}>
-            <span className="menu-pop-stack">
-              <span>Finish this set</span>
-              <span className="faint">Your assistant sees it out, then the set break</span>
-            </span>
-          </button>
-          <button onClick={() => { setOpen(false); g.finishMatchdayNow(); }}>
-            <span className="menu-pop-stack">
-              <span>Skip to result</span>
-              <span className="faint">The rest of the match, on to the report</span>
-            </span>
-          </button>
-        </div>
-      )}
+      <button className="lv-skip" onClick={() => g.finishMatchdayNow()} title="Skip to the end of the match, on to the report">
+        Skip match <Icon name="forward" size={13} />
+      </button>
     </div>
   );
 }

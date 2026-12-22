@@ -8,6 +8,7 @@ import './mobile.css';
 import './coachBackground.css';
 import { watchWindowFit } from './fitWindow.ts';
 import { watchRangeFill } from './rangeFill.ts';
+import { watchAutoSave } from './state.ts';
 import { startLanguage } from './language.ts';
 import { applyPreferences, loadPreferences } from './preferences.ts';
 
@@ -19,6 +20,7 @@ watchWindowFit();
 startLanguage();
 // Every slider drawn the game's way, gold up to its value.
 watchRangeFill();
+watchAutoSave();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
