@@ -8943,3 +8943,7 @@ tr.fx-national > td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
 .look-choice.thumb.on .look-thumb { box-shadow: 0 0 0 1px rgba(245, 197, 66, 0.55); }
 .short-window .look-choice.thumb { padding: 3px 3px 4px; }
 .short-window .look-thumb { max-width: 72px; }
+
+/* In a match the corners hold the panels and the coach's bar runs along the bottom: the counter sits above the bar, left of the stats. */
+html:has(.vm-match-play) .fps-counter { bottom: 72px; right: 19vw; }
+html.phone:has(.vm-match-play) .fps-counter { bottom: 54px; left: auto; right: 8px; transform: none; }

@@ -4310,9 +4310,21 @@ html.phone .vm-shell.vm-match-play .lv-main > .lv-col {
 .vm-match-play .vr-skip { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--lv-foot) + 46px); }
 /* The teams' walk-out: its way on sits above the coach's bar, not behind it. */
 html .vm-shell.vm-match-play .mi-next { bottom: calc(var(--lv-foot) + 8px); }
-.vm-match-play .lv-skips { display: flex; flex: none; gap: 2px; }
-.vm-match-play .lv-skips .lv-skip { white-space: nowrap; padding-inline: 8px; }
-html.phone .vm-shell.vm-match-play .lv-skips .lv-skip { padding-inline: 5px; font-size: 11.5px; gap: 0; }
+/* The two skips: one joined pair of real buttons, gold like the way on, the match one filled. */
+.vm-match-play .lv-skips { display: flex; flex: none; gap: 0; border: 1px solid rgba(255, 218, 105, .55); border-radius: 6px; overflow: hidden; }
+html .vm-shell.vm-match-play .lv-coachbar .lv-skip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; box-sizing: border-box;
+  white-space: nowrap; padding: 0 12px; border: 0; border-radius: 0; font-size: 13px; font-weight: 700; line-height: 1;
+  background: rgba(255, 218, 105, .10); color: #ffda69;
+}
+html .vm-shell.vm-match-play .lv-coachbar .lv-skip + .lv-skip { border-left: 1px solid rgba(255, 218, 105, .55); }
+html .vm-shell.vm-match-play .lv-coachbar .lv-skip:last-child { background: #f5c542; color: #0b1630; }
+html .vm-shell.vm-match-play .lv-coachbar .lv-skip:hover:not(:disabled) { background: rgba(255, 218, 105, .22); }
+html .vm-shell.vm-match-play .lv-coachbar .lv-skip:last-child:hover:not(:disabled) { background: #ffd65c; }
+html .vm-shell.vm-match-play .lv-coachbar .lv-skip:disabled { opacity: .45; cursor: default; }
+/* The lone "Skip to result" once the last point is played: one gold button on its own. */
+html .vm-shell.vm-match-play .lv-coachbar > .lv-skip { border: 1px solid rgba(255, 218, 105, .55); border-radius: 6px; background: #f5c542; color: #0b1630; }
+html.phone .vm-shell.vm-match-play .lv-coachbar .lv-skip { padding-inline: 8px; font-size: 11.5px; gap: 0; height: 30px; }
 html.phone .vm-shell.vm-match-play .lv-skips .lv-skip svg { display: none; }
 /* What is opened over the match covers the panels, and leaves the score and the coach's bar. */
 .vm-match-play .lv-main:has(.lv-overlay) > .lv-col { visibility: hidden; }
@@ -4349,3 +4361,15 @@ html.phone .vm-shell.vm-match-play .lv-tabs button { flex: 1; min-width: 0; padd
 }
 html.phone .vm-match-play .lv-overlay { inset: 6px 6px var(--lv-foot); z-index: 7; }
 html.phone .vm-match-play .lv:has(.lv-overlay) .lv-top { visibility: hidden; }
+/* The coach's bar keeps all of itself on screen at any zoom: as it narrows, the label goes, then the room around the words, then the words. */
+.vm-match-play .lv-coachbar { container-type: inline-size; }
+@container (max-width: 1440px) {
+  .lv-coach-label { display: none; }
+}
+@container (max-width: 1280px) {
+  .lv-coachbar > button:not(.lv-skip), .lv-coachbar .lv-shout > button { padding-inline: 7px; }
+}
+@container (max-width: 1120px) {
+  .lv-coachbar > button:not(.lv-skip), .lv-coachbar .lv-shout > button { font-size: 0; gap: 4px; min-width: 36px; justify-content: center; }
+  .lv-coachbar .lv-badge { font-size: 11px; }
+}
