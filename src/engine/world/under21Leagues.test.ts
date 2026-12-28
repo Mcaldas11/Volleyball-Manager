@@ -16,7 +16,7 @@ import {
   UNDER21_DIV2_TIER, UNDER21_TIER,
 } from './under21Leagues.ts';
 import { generateWorld } from './worldGen.ts';
-import { dayOfSeason, stubManager, type World } from './world.ts';
+import { DAYS_PER_SEASON, dayOfSeason, stubManager, type World } from './world.ts';
 
 /** A made-up file in the real-data shape: six clubs in Portugal's top flight. */
 function fakeDb(): RealDb {
@@ -252,4 +252,27 @@ test('U21 league stats: a first-team player who played for the under-21 side cou
   assert.ok(line !== undefined, 'listed');
   assert.equal(line.clubId, side.id, 'under the under-21 side, so "My club" keeps him');
   assert.equal(s.teams.find((t) => t.clubId === side.id)!.aces, 1, 'and in its totals');
+});
+
+test('season after season, every under-21 side can field a team and every U21 league plays a full season', () => {
+  const w = world(41);
+  const ctx = newSeasonContext();
+  startSeason(w, ctx);
+  for (let season = 0; season < 4; season++) {
+    const from = season * DAYS_PER_SEASON;
+    advanceDay(w, ctx);
+    while (!isSeasonOver(w)) advanceDay(w, ctx);
+    for (const comp of w.competitions.filter((c) => c.kind === 'league' && c.under21 === true)) {
+      const n = comp.participants.length;
+      const regular = w.fixtures.filter((f) => f.competitionId === comp.id && f.day >= from && f.round < PLAYOFF_ROUND_BASE);
+      assert.ok(regular.length >= n * (n - 1) / 2, `${comp.name}, season ${season}: a full fixture list`);
+      assert.ok(regular.every((f) => f.played), `${comp.name}, season ${season}: every match played`);
+      if (season > 0) assert.equal(regular.filter((f) => f.forfeit !== undefined).length, 0, `${comp.name}, season ${season}: nobody short of six`);
+      for (const row of comp.table) assert.ok(row.played >= n - 1, `${comp.name}, season ${season}: every side played its matches`);
+    }
+    endSeason(w, ctx);
+    for (const side of w.clubs.filter((c) => c.under21Of !== undefined)) {
+      assert.ok(side.players.length >= 12, `${side.name} starts season ${season + 1} with a squad`);
+    }
+  }
 });

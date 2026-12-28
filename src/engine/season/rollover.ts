@@ -45,6 +45,8 @@ import {
   applyAgeing, generateYouthIntake, processRetirements, revalueSquads, revisePotential,
 } from '../world/progression.ts';
 import { selectAllNationalSquads } from '../world/worldGen.ts';
+import { generatePlayer, rollPotential } from '../world/playerGen.ts';
+import { nationStrength } from '../world/nations.ts';
 import {
   DAYS_PER_SEASON, logTransfer, seasonEndDay, seasonEndYear,
   type HallOfFameEntry, type SeasonAwardLine, type SeasonRecord, type World,
@@ -167,6 +169,8 @@ export function endSeason(world: World, ctx: SeasonContext): RolloverReport {
   // chance to be picked up by someone else rather than simply vanishing.
   trimSquads(world);
   report.transfers = runTransferWindow(world);
+  // Under-21 sides lose their 22-year-olds every summer and the free list rarely has enough to replace them.
+  topUpUnder21Sides(world);
   // Small print on contracts that ran out, or on players who moved, goes.
   pruneExtras(world);
   // The backrooms too: contracts up, the old retiring, places filled.
@@ -560,6 +564,44 @@ function runTransferWindow(world: World): number {
 
   newsSignings(world, signings);
   return moves;
+}
+
+/**
+ * Every under-21 side starts the season with a squad: whatever the summer left it short of, at each
+ * position, is made up with youngsters from its region (generated, as an academy intake is), signed
+ * to their age limit. Without this the sides empty out within a few seasons and lose every match by
+ * default.
+ */
+export function topUpUnder21Sides(world: World): number[] {
+  const store = world.players;
+  const created: number[] = [];
+  for (const club of world.clubs) {
+    if (club.under21Of === undefined) continue;
+    let added = false;
+    for (const pos of [Position.Setter, Position.Opposite, Position.OutsideHitter, Position.MiddleBlocker, Position.Libero]) {
+      const target = pos === Position.Libero ? SQUAD_TARGET[pos] : SQUAD_TARGET[pos] - 1;
+      let need = target - club.players.filter((p) => store.position[p] === pos).length;
+      while (need-- > 0 && club.players.length < MAX_SQUAD) {
+        const idx = generatePlayer(store, world.rng, {
+          nation: club.nation,
+          age: world.rng.int(16, 18),
+          potential: rollPotential(world.rng, nationStrength(club.nation)),
+          position: pos,
+          currentYear: world.year,
+          isRegen: true,
+        });
+        store.clubId[idx] = club.id;
+        store.wage[idx] = Math.round(6_000 + (club.reputation / 10000) * 20_000);
+        store.contractUntil[idx] = under21ContractEnd(world, idx, world.season + 1);
+        notePlayerEvent(world, idx, { kind: 'academy', clubId: club.id });
+        club.players.push(idx);
+        created.push(idx);
+        added = true;
+      }
+    }
+    if (added) refreshPreferredLineup(world, club);
+  }
+  return created;
 }
 
 export function refreshPreferredLineup(world: World, club: Club): void {
